@@ -609,17 +609,21 @@
   }
 
   function showFormError(message) {
-    if (!elements.formError) return;
+    if (!elements.formError) {
+      announce(message);
+      return;
+    }
     elements.formError.textContent = message || "";
     elements.formError.hidden = !message;
-    announce(message);
   }
 
   function showCategoryError(message) {
-    if (!elements.categoryError) return;
+    if (!elements.categoryError) {
+      announce(message);
+      return;
+    }
     elements.categoryError.textContent = message || "";
     elements.categoryError.hidden = !message;
-    announce(message);
   }
 
   function categoryButton(label, action, name, className) {

@@ -236,12 +236,16 @@ test("32.2 errors announce concisely while typing in search stays silent", async
   try {
     assert.deepEqual(errors, [], `script errors: ${errors.join("; ")}`);
     submitForm(dom.window);
-    assert.equal(statusText(document), "العنوان مطلوب.");
+    assert.equal(
+      statusText(document),
+      "",
+      "the validation error is announced by the role=alert element, not app-status"
+    );
 
     const search = document.getElementById("task-search");
     search.value = "تقرير";
     search.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
-    assert.equal(statusText(document), "العنوان مطلوب.", "typing must not repeat announcements");
+    assert.equal(statusText(document), "", "typing must not add an app-status announcement");
 
     app.clearFilters();
     assert.equal(statusText(document), "تم مسح عوامل التصفية.");

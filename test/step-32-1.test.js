@@ -244,7 +244,11 @@ test("32.1 a validation error is announced concisely in Arabic", async () => {
 
     const status = document.getElementById("app-status");
     assert.ok(status, "a live status region is required");
-    assert.equal(status.textContent, "العنوان مطلوب.");
+    assert.equal(
+      status.textContent,
+      "",
+      "the role=alert error element announces the validation error; app-status must stay empty"
+    );
     assert.equal(document.getElementById("task-form-error").textContent, "العنوان مطلوب.");
   } finally {
     dom.window.close();
