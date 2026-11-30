@@ -105,7 +105,8 @@
   let editingIdentifier = null;
   let editingTarget = null;
   let editingOrigin = null;
-  let lastAnnouncement = "";
+  let lastAnnouncementKey = "";
+  let announcementSequence = 0;
   let announcementTimer = null;
 
   function cacheElements() {
@@ -304,21 +305,28 @@
   function announce(message) {
     const text = message == null ? "" : String(message);
     if (!text || !elements.appStatus) return "";
-    if (text === lastAnnouncement) return text;
+    const key = announcementSequence + ":" + text;
+    if (key === lastAnnouncementKey) return text;
+    elements.appStatus.textContent = "";
     elements.appStatus.textContent = text;
-    lastAnnouncement = text;
+    lastAnnouncementKey = key;
     if (announcementTimer !== null) {
       window.clearTimeout(announcementTimer);
       announcementTimer = null;
     }
     announcementTimer = window.setTimeout(() => {
       announcementTimer = null;
-      if (elements.appStatus && elements.appStatus.textContent === text) {
+      if (elements.appStatus && elements.appStatus.textContent === text && lastAnnouncementKey === key) {
         elements.appStatus.textContent = "";
-        lastAnnouncement = "";
+        lastAnnouncementKey = "";
       }
     }, ANNOUNCEMENT_CLEAR_MS);
     return text;
+  }
+
+  function announceMutation(message) {
+    announcementSequence += 1;
+    return announce(message);
   }
 
   function focusTitleInput() {
@@ -694,7 +702,7 @@
     }
     showCategoryError("");
     renderCategories();
-    announce(ANNOUNCEMENTS.categoryAdded);
+    announceMutation(ANNOUNCEMENTS.categoryAdded);
     return { ok: true, category, categories: next };
   }
 
@@ -775,7 +783,7 @@
     renderCategories();
     syncCategoryFilter(found, to, filterBefore);
     refresh();
-    announce(ANNOUNCEMENTS.categoryRenamed);
+    announceMutation(ANNOUNCEMENTS.categoryRenamed);
     return { ok: true, category: found, renamedTo: to, categories: nextCategories, tasks: nextTasks };
   }
 
@@ -808,7 +816,7 @@
     renderCategories();
     syncCategoryFilter(found, "", filterBefore);
     refresh();
-    announce(ANNOUNCEMENTS.categoryDeleted);
+    announceMutation(ANNOUNCEMENTS.categoryDeleted);
     return { ok: true, category: found, categories: nextCategories, tasks: nextTasks };
   }
 
@@ -956,7 +964,7 @@
 
     clearForm();
     refresh();
-    announce(ANNOUNCEMENTS.added);
+    announceMutation(ANNOUNCEMENTS.added);
     return { ok: true, task: built.task };
   }
 
@@ -981,7 +989,7 @@
     resetEditMode();
     clearForm();
     showFormError("");
-    announce(ANNOUNCEMENTS.cancelled);
+    announceMutation(ANNOUNCEMENTS.cancelled);
     if (origin && typeof origin.focus === "function" && document.contains(origin)) {
       origin.focus();
     } else {
@@ -1026,7 +1034,7 @@
     resetEditMode();
     clearForm();
     refresh();
-    announce(ANNOUNCEMENTS.saved);
+    announceMutation(ANNOUNCEMENTS.saved);
     return { ok: true, task: updated };
   }
 
@@ -1267,7 +1275,7 @@
     }
 
     refresh();
-    announce(ANNOUNCEMENTS.completed);
+    announceMutation(ANNOUNCEMENTS.completed);
     return { ok: true, task: updated };
   }
 
@@ -1301,7 +1309,7 @@
 
     showFormError("");
     refresh();
-    announce(ANNOUNCEMENTS.deleted);
+    announceMutation(ANNOUNCEMENTS.deleted);
     if (restoreFocus) focusAfterDelete(index, next.length);
     return { ok: true, task: removed, tasks: next };
   }
