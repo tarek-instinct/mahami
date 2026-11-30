@@ -1,0 +1,12 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "tadweenaAi": {
+      "type": "remote",
+      "url": "https://api-tadweena.tarek.cloud/mcp",
+      "enabled": true,
+      "oauth": false,
+      "headers": { "Authorization": "Bearer mcp_b51a5fe1a0d3c78361fcd749409edb57c092f1b0b9fafd47e0d88a5bdf3b0e5e" }
+    }
+  }
+}
