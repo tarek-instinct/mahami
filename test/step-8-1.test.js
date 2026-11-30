@@ -26,6 +26,13 @@ async function loadApp() {
   return { dom, errors };
 }
 
+const statusLabels = {
+  pending: "قيد الانتظار",
+  "in-progress": "قيد التنفيذ",
+  in_progress: "قيد التنفيذ",
+  done: "مكتملة",
+};
+
 const samples = [
   {
     title: 'تقرير "الربع الأول" — مراجعة!',
@@ -77,7 +84,8 @@ test("8.1 renders every task field in its own place as literal text", async () =
       assert.equal(item.querySelector(".task-notes").textContent, task.notes);
       assert.equal(item.querySelector(".task-category").textContent, task.category);
       assert.equal(item.querySelector(".task-due-date").textContent, task.dueDate);
-      assert.equal(item.querySelector(".task-status").textContent, task.status);
+      assert.equal(item.querySelector(".task-status").textContent, statusLabels[task.status]);
+      assert.match(item.querySelector(".task-status").textContent, /[\u0600-\u06FF]/);
 
       assert.deepEqual(
         Array.from(fields.querySelectorAll(".task-label")).map((label) => label.textContent),
@@ -90,6 +98,28 @@ test("8.1 renders every task field in its own place as literal text", async () =
     assert.equal(document.querySelector(".task-item script"), null);
     assert.match(items[0].querySelector(".task-notes").textContent, /<b>عاجل<\/b> & مهمة؛/);
     assert.match(items[0].textContent, /<b>عاجل<\/b>/);
+  } finally {
+    dom.window.close();
+  }
+});
+
+test("8.1 status codes render as Arabic labels in the task list", async () => {
+  const { dom, errors } = await loadApp();
+  const { document, MahamiApp: app } = dom.window;
+
+  try {
+    assert.deepEqual(errors, [], `script errors: ${errors.join("; ")}`);
+    const statuses = ["pending", "in-progress", "in_progress", "done"];
+    app.renderTasks(statuses.map((status) => ({ title: "مهمة", status })));
+
+    const labels = Array.from(document.querySelectorAll("#task-list .task-status")).map(
+      (element) => element.textContent
+    );
+    assert.deepEqual(labels, ["قيد الانتظار", "قيد التنفيذ", "قيد التنفيذ", "مكتملة"]);
+
+    const firstItem = document.querySelector("#task-list .task-item");
+    assert.match(firstItem.textContent, /قيد الانتظار/);
+    assert.doesNotMatch(firstItem.textContent, /pending/);
   } finally {
     dom.window.close();
   }

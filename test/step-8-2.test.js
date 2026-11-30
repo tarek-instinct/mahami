@@ -8,6 +8,13 @@ const root = path.resolve(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const css = fs.readFileSync(path.join(root, "styles.css"), "utf8");
 
+const statusLabels = {
+  pending: "قيد الانتظار",
+  "in-progress": "قيد التنفيذ",
+  in_progress: "قيد التنفيذ",
+  done: "مكتملة",
+};
+
 const samples = [
   {
     title: "مراجعة التقرير، الجزء الأول",
@@ -119,7 +126,7 @@ test("8.2 task details stay styled and readable in RTL", async () => {
       assert.equal(item.querySelector(".task-notes").textContent, samples[index].notes);
       assert.equal(item.querySelector(".task-category").textContent, samples[index].category);
       assert.equal(item.querySelector(".task-due-date").textContent, samples[index].dueDate);
-      assert.equal(item.querySelector(".task-status").textContent, samples[index].status);
+      assert.equal(item.querySelector(".task-status").textContent, statusLabels[samples[index].status]);
       assert.deepEqual(
         Array.from(fields.querySelectorAll(".task-label")).map((label) => label.textContent),
         ["ملاحظات", "الفئة", "تاريخ الاستحقاق", "الحالة"]

@@ -15,6 +15,12 @@
     dueDate: "task-due-date",
     status: "task-status",
   };
+  const STATUS_LABELS = {
+    pending: "قيد الانتظار",
+    "in-progress": "قيد التنفيذ",
+    in_progress: "قيد التنفيذ",
+    done: "مكتملة",
+  };
 
   const elements = Object.create(null);
 
@@ -39,6 +45,10 @@
     if (!task || typeof task !== "object") return "";
     const value = task[field];
     return value == null ? "" : String(value);
+  }
+
+  function statusLabel(value) {
+    return STATUS_LABELS[value] || value;
   }
 
   function createField(field, value) {
@@ -73,7 +83,8 @@
       const fields = document.createElement("dl");
       fields.className = "task-fields";
       TASK_FIELDS.slice(1).forEach((field) => {
-        const value = fieldValue(task, field);
+        const raw = fieldValue(task, field);
+        const value = field === "status" ? statusLabel(raw) : raw;
         if (value) fields.append(createField(field, value));
       });
       if (fields.childElementCount > 0) item.append(fields);
