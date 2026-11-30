@@ -22,6 +22,8 @@
     done: "مكتملة",
   };
   const STATUS_VALUES = ["pending", "in-progress", "done"];
+  const COMPLETED_STATUS = "done";
+  const COMPLETED_LABEL = STATUS_LABELS[COMPLETED_STATUS];
   const ERROR_MESSAGES = {
     title: "العنوان مطلوب.",
     status: "اختر حالة صحيحة للمهمة.",
@@ -44,6 +46,7 @@
     elements.categoryInput = document.getElementById("task-category");
     elements.dueDateInput = document.getElementById("task-due-date");
     elements.statusInput = document.getElementById("task-status");
+    elements.taskCompleteTemplate = document.getElementById("task-complete-template");
   }
 
   function loadTasks() {
@@ -65,6 +68,10 @@
 
   function statusLabel(value) {
     return STATUS_LABELS[value] || value;
+  }
+
+  function isCompleted(task) {
+    return fieldValue(task, "status") === COMPLETED_STATUS;
   }
 
   function inputValue(element) {
@@ -199,13 +206,42 @@
     return row;
   }
 
+  function buildCompleteButton(task, index) {
+    let button = null;
+    const template = elements.taskCompleteTemplate;
+    if (template && template.content && typeof template.content.cloneNode === "function") {
+      const fragment = template.content.cloneNode(true);
+      button = fragment.firstElementChild;
+    }
+    if (!button) {
+      button = document.createElement("button");
+      button.type = "button";
+      button.className = "task-complete";
+      button.dataset.action = "complete";
+      button.textContent = "تحديد كمكتملة";
+    }
+
+    const id = fieldValue(task, "id");
+    if (id) button.dataset.taskId = id;
+    else button.dataset.taskIndex = String(index);
+
+    if (isCompleted(task)) {
+      button.disabled = true;
+      button.setAttribute("aria-label", "المهمة مكتملة");
+    } else {
+      button.setAttribute("aria-label", "تحديد هذه المهمة كمكتملة");
+    }
+    return button;
+  }
+
   function renderTasks(tasks) {
     if (!elements.taskList) return;
 
     const collection = Array.isArray(tasks) ? tasks : [];
-    const items = collection.map((task) => {
+    const items = collection.map((task, index) => {
       const item = document.createElement("li");
       item.className = "task-item";
+      if (isCompleted(task)) item.classList.add("is-complete");
 
       const title = document.createElement("p");
       title.className = "task-title";
@@ -221,6 +257,9 @@
       });
       if (fields.childElementCount > 0) item.append(fields);
 
+      const completeButton = buildCompleteButton(task, index);
+      if (completeButton) item.append(completeButton);
+
       return item;
     });
 
@@ -228,6 +267,51 @@
     if (elements.emptyState) {
       elements.emptyState.hidden = items.length > 0;
     }
+  }
+
+  function findTaskIndex(tasks, identifier) {
+    if (typeof identifier === "number") {
+      return identifier >= 0 && identifier < tasks.length ? identifier : -1;
+    }
+    if (typeof identifier === "string" && identifier) {
+      for (let index = 0; index < tasks.length; index += 1) {
+        if (fieldValue(tasks[index], "id") === identifier) return index;
+      }
+    }
+    return -1;
+  }
+
+  function completeTask(identifier) {
+    const tasks = loadTasks();
+    const index = findTaskIndex(tasks, identifier);
+    if (index < 0) return { ok: false, reason: "not-found" };
+
+    const task = tasks[index];
+    if (!task || typeof task !== "object" || isCompleted(task)) {
+      return { ok: false, reason: "already-complete", task };
+    }
+
+    const updated = Object.assign({}, task, { status: COMPLETED_STATUS });
+    const next = tasks.slice();
+    next[index] = updated;
+    if (!saveTasks(next)) return { ok: false, reason: "save" };
+
+    refresh();
+    return { ok: true, task: updated };
+  }
+
+  function handleTaskListClick(event) {
+    const target = event && event.target;
+    if (!target || typeof target.closest !== "function" || !elements.taskList) return null;
+
+    const button = target.closest("button[data-action='complete']");
+    if (!button || !elements.taskList.contains(button)) return null;
+    if (button.disabled) return { ok: false, reason: "already-complete" };
+
+    const id = button.getAttribute("data-task-id");
+    if (id) return completeTask(id);
+    const rawIndex = button.getAttribute("data-task-index");
+    return completeTask(rawIndex === null ? null : Number(rawIndex));
   }
 
   function refresh() {
@@ -238,6 +322,9 @@
     cacheElements();
     if (elements.taskForm) {
       elements.taskForm.addEventListener("submit", handleSubmit);
+    }
+    if (elements.taskList) {
+      elements.taskList.addEventListener("click", handleTaskListClick);
     }
     refresh();
     document.documentElement.dataset.appReady = "true";
@@ -255,6 +342,9 @@
     STORAGE_KEY,
     TASK_FIELDS,
     STATUS_VALUES,
+    COMPLETED_STATUS,
+    COMPLETED_LABEL,
+    isCompleted,
     elements,
     start,
     loadTasks,
@@ -269,6 +359,8 @@
     clearForm,
     submitTask,
     handleSubmit,
+    completeTask,
+    handleTaskListClick,
   };
 
   start();

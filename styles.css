@@ -227,6 +227,37 @@ select:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.task-complete {
+  align-self: flex-start;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius);
+  background-color: transparent;
+  color: var(--color-accent);
+  cursor: pointer;
+}
+
+.task-complete:hover:not(:disabled) {
+  background-color: var(--color-accent);
+  color: var(--color-accent-text);
+}
+
+.task-complete:disabled {
+  border-color: var(--color-border);
+  color: var(--color-muted);
+  cursor: default;
+}
+
+.task-item.is-complete {
+  border-color: var(--color-accent);
+  background-color: #f1f7f4;
+}
+
+.task-item.is-complete .task-title {
+  color: var(--color-muted);
+  text-decoration: line-through;
+}
+
 @media (max-width: 40rem) {
   :root {
     --spacing: 0.75rem;
