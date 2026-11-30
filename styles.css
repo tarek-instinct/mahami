@@ -271,6 +271,21 @@ select:focus-visible {
   color: var(--color-accent-text);
 }
 
+.task-delete {
+  align-self: flex-start;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid #8c1d18;
+  border-radius: var(--radius);
+  background-color: transparent;
+  color: #8c1d18;
+  cursor: pointer;
+}
+
+.task-delete:hover {
+  background-color: #8c1d18;
+  color: var(--color-accent-text);
+}
+
 .task-item.is-complete {
   border-color: var(--color-accent);
   background-color: #f1f7f4;

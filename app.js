@@ -29,6 +29,7 @@
     status: "اختر حالة صحيحة للمهمة.",
     dueDate: "أدخل تاريخًا صحيحًا للاستحقاق.",
     save: "تعذّر حفظ المهمة. يرجى المحاولة مرة أخرى.",
+    delete: "تعذّر حذف المهمة. يرجى المحاولة مرة أخرى.",
   };
   const DUE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
   const EDIT_TEXT = {
@@ -37,6 +38,9 @@
     addSubmit: "إضافة مهمة",
     saveSubmit: "حفظ التعديلات",
     editLabel: "تعديل هذه المهمة",
+  };
+  const DELETE_TEXT = {
+    label: "حذف هذه المهمة",
   };
 
   const elements = Object.create(null);
@@ -59,6 +63,7 @@
     elements.editCancelButton = document.getElementById("task-edit-cancel");
     elements.taskCompleteTemplate = document.getElementById("task-complete-template");
     elements.taskEditTemplate = document.getElementById("task-edit-template");
+    elements.taskDeleteTemplate = document.getElementById("task-delete-template");
   }
 
   function loadTasks() {
@@ -362,6 +367,29 @@
     return button;
   }
 
+  function buildDeleteButton(task, index) {
+    let button = null;
+    const template = elements.taskDeleteTemplate;
+    if (template && template.content && typeof template.content.cloneNode === "function") {
+      const fragment = template.content.cloneNode(true);
+      button = fragment.firstElementChild;
+    }
+    if (!button) {
+      button = document.createElement("button");
+      button.type = "button";
+      button.className = "task-delete";
+      button.dataset.action = "delete";
+      button.textContent = "حذف";
+    }
+
+    const id = fieldValue(task, "id");
+    if (id) button.dataset.taskId = id;
+    else button.dataset.taskIndex = String(index);
+
+    button.setAttribute("aria-label", DELETE_TEXT.label);
+    return button;
+  }
+
   function renderTasks(tasks) {
     if (!elements.taskList) return;
 
@@ -390,6 +418,9 @@
 
       const editButton = buildEditButton(task, index);
       if (editButton) item.append(editButton);
+
+      const deleteButton = buildDeleteButton(task, index);
+      if (deleteButton) item.append(deleteButton);
 
       return item;
     });
@@ -431,6 +462,26 @@
     return { ok: true, task: updated };
   }
 
+  function deleteTask(identifier) {
+    if (identifier == null || identifier === "") return { ok: false, reason: "not-found" };
+
+    const tasks = loadTasks();
+    const index = findTaskIndex(tasks, identifier);
+    if (index < 0) return { ok: false, reason: "not-found" };
+
+    const removed = tasks[index];
+    const next = tasks.slice();
+    next.splice(index, 1);
+    if (!saveTasks(next)) {
+      showFormError(ERROR_MESSAGES.delete);
+      return { ok: false, reason: "save", task: removed, error: ERROR_MESSAGES.delete };
+    }
+
+    showFormError("");
+    refresh();
+    return { ok: true, task: removed, tasks: next };
+  }
+
   function handleTaskListClick(event) {
     const target = event && event.target;
     if (!target || typeof target.closest !== "function" || !elements.taskList) return null;
@@ -443,6 +494,7 @@
     const identifier = id || (rawIndex === null ? null : Number(rawIndex));
 
     if (button.getAttribute("data-action") === "edit") return startEdit(identifier);
+    if (button.getAttribute("data-action") === "delete") return deleteTask(identifier);
     if (button.disabled) return { ok: false, reason: "already-complete" };
     return completeTask(identifier);
   }
@@ -496,12 +548,14 @@
     submitTask,
     handleSubmit,
     completeTask,
+    deleteTask,
     handleTaskListClick,
     formInputs,
     setFormMode,
     populateForm,
     startEdit,
     buildEditButton,
+    buildDeleteButton,
     updateTaskFromForm,
     cancelEdit,
     isEditing() {
