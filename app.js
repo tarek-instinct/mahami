@@ -1067,6 +1067,7 @@
   }
 
   function refresh() {
+    renderCategories();
     const tasks = loadTasks();
     const filters = activeFiltersFromControls();
     const entries = visibleTaskEntries(tasks, filters);
@@ -1076,7 +1077,6 @@
       tasks.length,
       filters
     );
-    renderCategories();
   }
 
   function handleSearchInput() {
