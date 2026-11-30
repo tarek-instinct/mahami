@@ -31,10 +31,18 @@
     save: "تعذّر حفظ المهمة. يرجى المحاولة مرة أخرى.",
   };
   const DUE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+  const EDIT_TEXT = {
+    addHeading: "إضافة مهمة",
+    editHeading: "تعديل مهمة",
+    addSubmit: "إضافة مهمة",
+    saveSubmit: "حفظ التعديلات",
+    editLabel: "تعديل هذه المهمة",
+  };
 
   const elements = Object.create(null);
   let lastIdTime = 0;
   let idSequence = 0;
+  let editingIdentifier = null;
 
   function cacheElements() {
     elements.taskForm = document.getElementById("task-form");
@@ -46,7 +54,11 @@
     elements.categoryInput = document.getElementById("task-category");
     elements.dueDateInput = document.getElementById("task-due-date");
     elements.statusInput = document.getElementById("task-status");
+    elements.taskFormHeading = document.getElementById("task-form-heading");
+    elements.taskSubmitButton = document.getElementById("task-submit");
+    elements.editCancelButton = document.getElementById("task-edit-cancel");
     elements.taskCompleteTemplate = document.getElementById("task-complete-template");
+    elements.taskEditTemplate = document.getElementById("task-edit-template");
   }
 
   function loadTasks() {
@@ -111,6 +123,50 @@
     if (!elements.formError) return;
     elements.formError.textContent = message || "";
     elements.formError.hidden = !message;
+  }
+
+  function formInputs() {
+    return {
+      title: elements.titleInput,
+      notes: elements.notesInput,
+      category: elements.categoryInput,
+      dueDate: elements.dueDateInput,
+      status: elements.statusInput,
+    };
+  }
+
+  function setFormMode(editing) {
+    if (elements.taskFormHeading) {
+      elements.taskFormHeading.textContent = editing ? EDIT_TEXT.editHeading : EDIT_TEXT.addHeading;
+    }
+    if (elements.taskSubmitButton) {
+      elements.taskSubmitButton.textContent = editing ? EDIT_TEXT.saveSubmit : EDIT_TEXT.addSubmit;
+    }
+    if (elements.editCancelButton) elements.editCancelButton.hidden = !editing;
+  }
+
+  function populateForm(task, identifier) {
+    if (!task || typeof task !== "object") return { ok: false, reason: "not-found" };
+
+    const id = fieldValue(task, "id");
+    if (id) editingIdentifier = id;
+    else if (identifier != null && identifier !== "") editingIdentifier = identifier;
+    else return { ok: false, reason: "not-found" };
+
+    const inputs = formInputs();
+    TASK_FIELDS.forEach((field) => {
+      if (inputs[field]) inputs[field].value = fieldValue(task, field);
+    });
+    setFormMode(true);
+    showFormError("");
+    return { ok: true, task, identifier: editingIdentifier };
+  }
+
+  function startEdit(identifier) {
+    const tasks = loadTasks();
+    const index = findTaskIndex(tasks, identifier);
+    if (index < 0) return { ok: false, reason: "not-found" };
+    return populateForm(tasks[index], identifier);
   }
 
   function nextId(tasks) {
@@ -187,7 +243,56 @@
 
   function handleSubmit(event) {
     if (event && typeof event.preventDefault === "function") event.preventDefault();
+    if (editingIdentifier !== null) {
+      updateTaskFromForm(editingIdentifier);
+      return;
+    }
     submitTask();
+  }
+
+  function resetEditMode() {
+    editingIdentifier = null;
+    setFormMode(false);
+  }
+
+  function cancelEdit() {
+    resetEditMode();
+    clearForm();
+    showFormError("");
+  }
+
+  function updateTaskFromForm(identifier) {
+    const target = identifier == null ? editingIdentifier : identifier;
+    if (target == null || target === "") return { ok: false, reason: "not-found" };
+
+    const tasks = loadTasks();
+    const index = findTaskIndex(tasks, target);
+    if (index < 0) return { ok: false, reason: "not-found" };
+
+    const input = normalizeInput(readForm());
+    const error = validateInput(input);
+    if (error) {
+      showFormError(error);
+      return { ok: false, reason: "validation", error };
+    }
+
+    const updated = Object.assign({}, tasks[index]);
+    TASK_FIELDS.forEach((field) => {
+      updated[field] = input[field];
+    });
+    const next = tasks.slice();
+    next[index] = updated;
+
+    if (!saveTasks(next)) {
+      showFormError(ERROR_MESSAGES.save);
+      return { ok: false, reason: "save", error: ERROR_MESSAGES.save };
+    }
+
+    showFormError("");
+    resetEditMode();
+    clearForm();
+    refresh();
+    return { ok: true, task: updated };
   }
 
   function createField(field, value) {
@@ -234,6 +339,29 @@
     return button;
   }
 
+  function buildEditButton(task, index) {
+    let button = null;
+    const template = elements.taskEditTemplate;
+    if (template && template.content && typeof template.content.cloneNode === "function") {
+      const fragment = template.content.cloneNode(true);
+      button = fragment.firstElementChild;
+    }
+    if (!button) {
+      button = document.createElement("button");
+      button.type = "button";
+      button.className = "task-edit";
+      button.dataset.action = "edit";
+      button.textContent = "تعديل";
+    }
+
+    const id = fieldValue(task, "id");
+    if (id) button.dataset.taskId = id;
+    else button.dataset.taskIndex = String(index);
+
+    button.setAttribute("aria-label", EDIT_TEXT.editLabel);
+    return button;
+  }
+
   function renderTasks(tasks) {
     if (!elements.taskList) return;
 
@@ -259,6 +387,9 @@
 
       const completeButton = buildCompleteButton(task, index);
       if (completeButton) item.append(completeButton);
+
+      const editButton = buildEditButton(task, index);
+      if (editButton) item.append(editButton);
 
       return item;
     });
@@ -304,14 +435,16 @@
     const target = event && event.target;
     if (!target || typeof target.closest !== "function" || !elements.taskList) return null;
 
-    const button = target.closest("button[data-action='complete']");
+    const button = target.closest("button[data-action]");
     if (!button || !elements.taskList.contains(button)) return null;
-    if (button.disabled) return { ok: false, reason: "already-complete" };
 
     const id = button.getAttribute("data-task-id");
-    if (id) return completeTask(id);
     const rawIndex = button.getAttribute("data-task-index");
-    return completeTask(rawIndex === null ? null : Number(rawIndex));
+    const identifier = id || (rawIndex === null ? null : Number(rawIndex));
+
+    if (button.getAttribute("data-action") === "edit") return startEdit(identifier);
+    if (button.disabled) return { ok: false, reason: "already-complete" };
+    return completeTask(identifier);
   }
 
   function refresh() {
@@ -325,6 +458,9 @@
     }
     if (elements.taskList) {
       elements.taskList.addEventListener("click", handleTaskListClick);
+    }
+    if (elements.editCancelButton) {
+      elements.editCancelButton.addEventListener("click", cancelEdit);
     }
     refresh();
     document.documentElement.dataset.appReady = "true";
@@ -361,6 +497,16 @@
     handleSubmit,
     completeTask,
     handleTaskListClick,
+    formInputs,
+    setFormMode,
+    populateForm,
+    startEdit,
+    buildEditButton,
+    updateTaskFromForm,
+    cancelEdit,
+    isEditing() {
+      return editingIdentifier !== null;
+    },
   };
 
   start();

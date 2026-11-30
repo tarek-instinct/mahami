@@ -42,7 +42,10 @@
           </select>
         </div>
         <p id="task-form-error" class="form-error" role="alert" hidden></p>
-        <button type="submit">إضافة مهمة</button>
+        <div class="form-actions">
+          <button type="submit" id="task-submit">إضافة مهمة</button>
+          <button type="button" id="task-edit-cancel" class="task-edit-cancel" hidden>إلغاء التعديل</button>
+        </div>
       </form>
     </section>
 
@@ -52,6 +55,9 @@
       <ul id="task-list" class="task-list" aria-live="polite"></ul>
       <template id="task-complete-template">
         <button type="button" class="task-complete" data-action="complete">تحديد كمكتملة</button>
+      </template>
+      <template id="task-edit-template">
+        <button type="button" class="task-edit" data-action="edit">تعديل</button>
       </template>
     </section>
   </main>
