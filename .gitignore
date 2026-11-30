@@ -2,3 +2,4 @@ lead_verdict_*.json
 .chrome-32-profile/
 .chrome-36-profile/
 test/__pycache__/
+opencode.json
