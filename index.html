@@ -19,8 +19,10 @@
       <button type="button" id="storage-retry">إعادة المحاولة</button>
     </section>
 
+    <p id="app-status" class="app-status" role="status" aria-live="polite" aria-atomic="true"></p>
+
     <section id="task-form-section" aria-labelledby="task-form-heading">
-      <h2 id="task-form-heading">إضافة مهمة</h2>
+      <h2 id="task-form-heading" tabindex="-1">إضافة مهمة</h2>
       <form id="task-form">
         <div class="field">
           <label for="task-title">العنوان</label>
@@ -82,7 +84,7 @@
     </section>
 
     <section id="task-list-section" aria-labelledby="task-list-heading">
-      <h2 id="task-list-heading">قائمة المهام</h2>
+      <h2 id="task-list-heading" tabindex="-1">قائمة المهام</h2>
       <div class="field task-search">
         <label for="task-search">بحث في المهام</label>
         <input type="search" id="task-search" name="search" autocomplete="off" aria-describedby="task-search-hint">

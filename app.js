@@ -71,6 +71,18 @@
     search: "لا توجد مهام مطابقة لبحثك.",
     filters: "لا توجد مهام مطابقة لعوامل التصفية.",
   };
+  const ANNOUNCEMENTS = {
+    added: "تمت إضافة المهمة.",
+    saved: "تم حفظ التعديلات.",
+    deleted: "تم حذف المهمة.",
+    completed: "تم تحديد المهمة كمكتملة.",
+    cancelled: "تم إلغاء التعديل.",
+    categoryAdded: "تمت إضافة الفئة.",
+    categoryRenamed: "تم تغيير اسم الفئة.",
+    categoryDeleted: "تم حذف الفئة.",
+    filtersCleared: "تم مسح عوامل التصفية.",
+  };
+  const ANNOUNCEMENT_CLEAR_MS = 5000;
   const STORAGE_STATUS = {
     ok: "ok",
     error: "error",
@@ -92,6 +104,9 @@
   let idSequence = 0;
   let editingIdentifier = null;
   let editingTarget = null;
+  let editingOrigin = null;
+  let lastAnnouncement = "";
+  let announcementTimer = null;
 
   function cacheElements() {
     elements.taskForm = document.getElementById("task-form");
@@ -109,6 +124,8 @@
     elements.dueDateInput = document.getElementById("task-due-date");
     elements.statusInput = document.getElementById("task-status");
     elements.taskFormHeading = document.getElementById("task-form-heading");
+    elements.taskListHeading = document.getElementById("task-list-heading");
+    elements.appStatus = document.getElementById("app-status");
     elements.taskSubmitButton = document.getElementById("task-submit");
     elements.editCancelButton = document.getElementById("task-edit-cancel");
     elements.taskCompleteTemplate = document.getElementById("task-complete-template");
@@ -284,6 +301,63 @@
     if (elements.storageRetryButton) elements.storageRetryButton.textContent = STORAGE_ERROR_TEXT.retry;
   }
 
+  function announce(message) {
+    const text = message == null ? "" : String(message);
+    if (!text || !elements.appStatus) return "";
+    if (text === lastAnnouncement) return text;
+    elements.appStatus.textContent = text;
+    lastAnnouncement = text;
+    if (announcementTimer !== null) {
+      window.clearTimeout(announcementTimer);
+      announcementTimer = null;
+    }
+    announcementTimer = window.setTimeout(() => {
+      announcementTimer = null;
+      if (elements.appStatus && elements.appStatus.textContent === text) {
+        elements.appStatus.textContent = "";
+        lastAnnouncement = "";
+      }
+    }, ANNOUNCEMENT_CLEAR_MS);
+    return text;
+  }
+
+  function focusTitleInput() {
+    if (!elements.titleInput || typeof elements.titleInput.focus !== "function") return;
+    elements.titleInput.focus();
+    if (typeof elements.titleInput.select === "function") elements.titleInput.select();
+  }
+
+  function focusStableTarget(target) {
+    const node = target || elements.taskListHeading;
+    if (node && typeof node.focus === "function") node.focus();
+  }
+
+  function captureEditOrigin(origin) {
+    const candidate = origin || document.activeElement;
+    const isEditControl = candidate
+      && typeof candidate.focus === "function"
+      && typeof candidate.getAttribute === "function"
+      && candidate.getAttribute("data-action") === "edit";
+    editingOrigin = isEditControl ? candidate : null;
+  }
+
+  function focusWithinElement(element) {
+    const active = document.activeElement;
+    return !!(element && active && (active === element || element.contains(active)));
+  }
+
+  function focusAfterDelete(deletedIndex, remainingCount) {
+    if (remainingCount > 0 && elements.taskList) {
+      const actions = Array.from(elements.taskList.querySelectorAll(".task-item button.task-edit"));
+      if (actions.length > 0) {
+        const position = Math.min(Math.max(deletedIndex, 0), actions.length - 1);
+        actions[position].focus();
+        return;
+      }
+    }
+    focusStableTarget();
+  }
+
   function retryStorage() {
     const tasks = readTaskStore();
     const categories = readCategoryStore();
@@ -427,6 +501,7 @@
     if (elements.categoryFilter) elements.categoryFilter.value = "";
     if (elements.statusFilter) elements.statusFilter.value = "";
     refresh();
+    announce(ANNOUNCEMENTS.filtersCleared);
     return activeFiltersFromControls();
   }
 
@@ -529,12 +604,14 @@
     if (!elements.formError) return;
     elements.formError.textContent = message || "";
     elements.formError.hidden = !message;
+    announce(message);
   }
 
   function showCategoryError(message) {
     if (!elements.categoryError) return;
     elements.categoryError.textContent = message || "";
     elements.categoryError.hidden = !message;
+    announce(message);
   }
 
   function categoryButton(label, action, name, className) {
@@ -617,6 +694,7 @@
     }
     showCategoryError("");
     renderCategories();
+    announce(ANNOUNCEMENTS.categoryAdded);
     return { ok: true, category, categories: next };
   }
 
@@ -697,6 +775,7 @@
     renderCategories();
     syncCategoryFilter(found, to, filterBefore);
     refresh();
+    announce(ANNOUNCEMENTS.categoryRenamed);
     return { ok: true, category: found, renamedTo: to, categories: nextCategories, tasks: nextTasks };
   }
 
@@ -729,6 +808,7 @@
     renderCategories();
     syncCategoryFilter(found, "", filterBefore);
     refresh();
+    announce(ANNOUNCEMENTS.categoryDeleted);
     return { ok: true, category: found, categories: nextCategories, tasks: nextTasks };
   }
 
@@ -785,9 +865,10 @@
     return value;
   }
 
-  function populateForm(task, identifier) {
+  function populateForm(task, identifier, origin) {
     if (!task || typeof task !== "object") return { ok: false, reason: "not-found" };
 
+    captureEditOrigin(origin);
     const id = fieldValue(task, "id");
     if (id) editingIdentifier = id;
     else if (identifier != null && identifier !== "") editingIdentifier = identifier;
@@ -801,15 +882,16 @@
     });
     setFormMode(true);
     showFormError("");
+    focusTitleInput();
     return { ok: true, task, identifier: editingIdentifier };
   }
 
-  function startEdit(identifier) {
+  function startEdit(identifier, origin) {
     const current = readTaskStore();
     if (!current.ok) return blockTaskMutation();
     const index = findTaskIndex(current.value, identifier);
     if (index < 0) return { ok: false, reason: "not-found" };
-    return populateForm(current.value[index], identifier);
+    return populateForm(current.value[index], identifier, origin);
   }
 
   function nextId(tasks) {
@@ -874,6 +956,7 @@
 
     clearForm();
     refresh();
+    announce(ANNOUNCEMENTS.added);
     return { ok: true, task: built.task };
   }
 
@@ -889,13 +972,21 @@
   function resetEditMode() {
     editingIdentifier = null;
     editingTarget = null;
+    editingOrigin = null;
     setFormMode(false);
   }
 
   function cancelEdit() {
+    const origin = editingOrigin;
     resetEditMode();
     clearForm();
     showFormError("");
+    announce(ANNOUNCEMENTS.cancelled);
+    if (origin && typeof origin.focus === "function" && document.contains(origin)) {
+      origin.focus();
+    } else {
+      focusStableTarget();
+    }
   }
 
   function updateTaskFromForm(identifier) {
@@ -935,6 +1026,7 @@
     resetEditMode();
     clearForm();
     refresh();
+    announce(ANNOUNCEMENTS.saved);
     return { ok: true, task: updated };
   }
 
@@ -1175,11 +1267,17 @@
     }
 
     refresh();
+    announce(ANNOUNCEMENTS.completed);
     return { ok: true, task: updated };
   }
 
-  function deleteTask(identifier) {
+  function deleteTask(identifier, sourceButton) {
     if (identifier == null || identifier === "") return { ok: false, reason: "not-found" };
+
+    const sourceItem = sourceButton && typeof sourceButton.closest === "function"
+      ? sourceButton.closest(".task-item")
+      : null;
+    const restoreFocus = focusWithinElement(sourceItem);
 
     const current = readTaskStore();
     if (!current.ok) return blockTaskMutation();
@@ -1203,6 +1301,8 @@
 
     showFormError("");
     refresh();
+    announce(ANNOUNCEMENTS.deleted);
+    if (restoreFocus) focusAfterDelete(index, next.length);
     return { ok: true, task: removed, tasks: next };
   }
 
@@ -1217,8 +1317,8 @@
     const rawIndex = button.getAttribute("data-task-index");
     const identifier = id || (rawIndex === null ? null : Number(rawIndex));
 
-    if (button.getAttribute("data-action") === "edit") return startEdit(identifier);
-    if (button.getAttribute("data-action") === "delete") return deleteTask(identifier);
+    if (button.getAttribute("data-action") === "edit") return startEdit(identifier, button);
+    if (button.getAttribute("data-action") === "delete") return deleteTask(identifier, button);
     if (button.disabled) return { ok: false, reason: "already-complete" };
     return completeTask(identifier);
   }
@@ -1298,6 +1398,8 @@
     COMPLETED_STATUS,
     COMPLETED_LABEL,
     OVERDUE_TEXT,
+    ANNOUNCEMENTS,
+    announce,
     getStorageStatus,
     storageErrorMessage,
     retryStorage,

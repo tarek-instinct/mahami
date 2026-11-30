@@ -1,1 +1,3 @@
 lead_verdict_*.json
+.chrome-32-profile/
+test/__pycache__/

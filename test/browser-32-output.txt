@@ -1,0 +1,31 @@
+PASS initial empty list :: titles=[]
+PASS Tab reaches task title :: focus=task-title outline=solid
+PASS keyboard focus is visible :: outlineStyle=solid
+PASS add by keyboard :: titles=['مهمة أولى'] status=تمت إضافة المهمة.
+PASS add announcement concise Arabic :: status=تمت إضافة المهمة.
+PASS second add with category :: titles=['مهمة أولى', 'مهمة ثانية'] stored=['', 'العمل']
+PASS edit moves focus to selected title :: focus=task-title title=مهمة أولى selection=[0, 9]
+PASS edit title text is selected :: selection=[0, 9]
+PASS save edit by keyboard :: titles=['مهمة معدلة', 'مهمة ثانية'] status=تم حفظ التعديلات. category=العمل
+PASS cancel starts from edit :: focus=task-title heading=تعديل مهمة
+PASS cancel restores focus to the edit control :: focus=تعديل هذه المهمة action=edit id=task-1796023233612-0-rmo5tylp
+PASS cancel announcement concise Arabic :: status=تم إلغاء التعديل.
+PASS delete by keyboard :: tasks=['task-1796023233612-0-rmo5tylp'] status=تم حذف المهمة.
+PASS delete moves focus to remaining action :: focus=تعديل هذه المهمة action=edit id=task-1796023233612-0-rmo5tylp
+PASS delete announcement concise Arabic :: status=تم حذف المهمة.
+PASS add category by keyboard :: cats=['العمل'] status=تمت إضافة الفئة.
+PASS category select changes with ArrowDown :: renameFrom=العمل
+PASS rename category by keyboard :: cats=['المشاريع'] status=تم تغيير اسم الفئة.
+PASS rename rewrites the linked task :: taskCategory=المشاريع
+PASS category filter by keyboard :: filter=المشاريع titles=['مهمة معدلة']
+PASS status filter by keyboard :: filter=pending titles=['مهمة معدلة']
+PASS clear filters by keyboard :: category= status=
+PASS clear announcement concise Arabic :: status=تم مسح عوامل التصفية.
+PASS search by keyboard filters view only :: query=غير موجود visible=[] noResultsShown=True
+PASS typing stays silent :: before=تم مسح عوامل التصفية. after=تم مسح عوامل التصفية.
+PASS search cleared by keyboard :: query= visible=['مهمة معدلة']
+PASS delete category by keyboard :: cats=[] status=تم حذف الفئة.
+PASS last delete focuses stable list heading :: focus=task-list-heading id=task-list-heading
+PASS announcements clear after the delay :: before=تم حذف المهمة. after=
+
+CHECKS 29 PASS 29 FAIL 0
