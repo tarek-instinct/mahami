@@ -97,6 +97,33 @@ body {
   margin-block-end: 1rem;
 }
 
+.task-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+  margin-block-end: 1rem;
+}
+
+.task-filters .field {
+  flex: 1 1 12rem;
+}
+
+.task-filters-clear {
+  align-self: flex-end;
+  padding: 0.5rem 1.25rem;
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius);
+  background-color: transparent;
+  color: var(--color-accent);
+  cursor: pointer;
+}
+
+.task-filters-clear:hover {
+  background-color: var(--color-accent);
+  color: var(--color-accent-text);
+}
+
 .field {
   display: flex;
   flex-direction: column;

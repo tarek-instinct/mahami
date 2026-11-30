@@ -59,6 +59,18 @@
     renameLabel: "تغيير اسم الفئة",
     choose: "اختر فئة",
   };
+  const FILTER_TEXT = {
+    groupLabel: "عوامل تصفية المهام",
+    categoryLabel: "تصفية حسب الفئة",
+    statusLabel: "تصفية حسب الحالة",
+    allCategories: "كل الفئات",
+    allStatuses: "كل الحالات",
+    clear: "مسح عوامل التصفية",
+  };
+  const EMPTY_RESULTS_TEXT = {
+    search: "لا توجد مهام مطابقة لبحثك.",
+    filters: "لا توجد مهام مطابقة لعوامل التصفية.",
+  };
 
   const elements = Object.create(null);
   let lastIdTime = 0;
@@ -72,6 +84,9 @@
     elements.emptyState = document.getElementById("task-list-empty");
     elements.searchInput = document.getElementById("task-search");
     elements.searchEmptyState = document.getElementById("task-search-empty");
+    elements.categoryFilter = document.getElementById("task-category-filter");
+    elements.statusFilter = document.getElementById("task-status-filter");
+    elements.clearFiltersButton = document.getElementById("task-filters-clear");
     elements.formError = document.getElementById("task-form-error");
     elements.titleInput = document.getElementById("task-title");
     elements.notesInput = document.getElementById("task-notes");
@@ -179,16 +194,116 @@
     );
   }
 
-  function filterTasks(tasks, query) {
-    return (Array.isArray(tasks) ? tasks : []).filter((task) => taskMatchesSearch(task, query));
-  }
-
-  function visibleTaskEntries(tasks, query) {
+  function visibleTaskEntries(tasks, filters) {
     const entries = [];
     (Array.isArray(tasks) ? tasks : []).forEach((task, index) => {
-      if (taskMatchesSearch(task, query)) entries.push({ task, index });
+      if (taskMatchesFilters(task, filters)) entries.push({ task, index });
     });
     return entries;
+  }
+
+  function normalizeFilters(filters) {
+    const source = typeof filters === "string" || filters == null
+      ? { query: filters }
+      : filters;
+    const input = source && typeof source === "object" ? source : Object.create(null);
+    const rawQuery = input.query == null ? input.search : input.query;
+    return {
+      query: rawQuery == null ? "" : String(rawQuery),
+      category: input.category == null ? "" : String(input.category),
+      status: input.status == null ? "" : String(input.status),
+    };
+  }
+
+  function taskMatchesCategory(task, category) {
+    const wanted = normalizeCategoryName(category);
+    if (!wanted) return true;
+    return categoryKey(fieldValue(task, "category")) === categoryKey(wanted);
+  }
+
+  function taskMatchesStatus(task, status) {
+    const wanted = status == null ? "" : String(status);
+    if (!wanted) return true;
+    return fieldValue(task, "status") === wanted;
+  }
+
+  function taskMatchesFilters(task, filters) {
+    const active = normalizeFilters(filters);
+    return taskMatchesSearch(task, active.query)
+      && taskMatchesCategory(task, active.category)
+      && taskMatchesStatus(task, active.status);
+  }
+
+  function filterTasks(tasks, filters) {
+    return (Array.isArray(tasks) ? tasks : []).filter((task) => taskMatchesFilters(task, filters));
+  }
+
+  function activeFiltersFromControls() {
+    return normalizeFilters({
+      query: inputValue(elements.searchInput),
+      category: inputValue(elements.categoryFilter),
+      status: inputValue(elements.statusFilter),
+    });
+  }
+
+  function selectOption(value, label) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    return option;
+  }
+
+  function renderFilterOptions() {
+    const currentCategory = inputValue(elements.categoryFilter);
+    const currentStatus = inputValue(elements.statusFilter);
+
+    if (elements.categoryFilter) {
+      const names = availableCategories();
+      const options = [selectOption("", FILTER_TEXT.allCategories)].concat(
+        names.map((name) => selectOption(name, name))
+      );
+      elements.categoryFilter.replaceChildren(...options);
+      const stillAvailable = names.some((name) => categoryKey(name) === categoryKey(currentCategory));
+      elements.categoryFilter.value = stillAvailable ? currentCategory : "";
+    }
+
+    if (elements.statusFilter) {
+      const options = [selectOption("", FILTER_TEXT.allStatuses)].concat(
+        STATUS_VALUES.map((code) => selectOption(code, statusLabel(code)))
+      );
+      elements.statusFilter.replaceChildren(...options);
+      elements.statusFilter.value = STATUS_VALUES.indexOf(currentStatus) !== -1 ? currentStatus : "";
+    }
+  }
+
+  function syncCategoryFilter(from, to, captured) {
+    if (!elements.categoryFilter) return;
+    const current = captured == null ? inputValue(elements.categoryFilter) : String(captured);
+    if (current && categoryKey(current) === categoryKey(from)) {
+      elements.categoryFilter.value = to;
+    }
+  }
+
+  function clearFilters() {
+    if (elements.searchInput) elements.searchInput.value = "";
+    if (elements.categoryFilter) elements.categoryFilter.value = "";
+    if (elements.statusFilter) elements.statusFilter.value = "";
+    refresh();
+    return activeFiltersFromControls();
+  }
+
+  function handleCategoryFilterChange() {
+    refresh();
+    return inputValue(elements.categoryFilter);
+  }
+
+  function handleStatusFilterChange() {
+    refresh();
+    return inputValue(elements.statusFilter);
+  }
+
+  function handleClearFilters() {
+    return clearFilters();
   }
 
   function statusLabel(value) {
@@ -297,6 +412,7 @@
 
   function renderCategories() {
     const names = availableCategories();
+    renderFilterOptions();
 
     if (elements.categoryDatalist) {
       const options = names.map((name) => {
@@ -409,6 +525,7 @@
       return { ok: true, unchanged: true, category: found, categories: loadCategories() };
     }
 
+    const filterBefore = inputValue(elements.categoryFilter);
     const stored = loadCategories();
     const storedIndex = stored.map(categoryKey).indexOf(categoryKey(found));
     const duplicate = stored.some((name, index) => index !== storedIndex && categoryKey(name) === categoryKey(to));
@@ -432,6 +549,7 @@
     syncCategoryInput(found, to);
     showCategoryError("");
     renderCategories();
+    syncCategoryFilter(found, to, filterBefore);
     refresh();
     return { ok: true, category: found, renamedTo: to, categories: nextCategories, tasks: nextTasks };
   }
@@ -444,6 +562,7 @@
       return { ok: false, reason: "not-found", error: CATEGORY_ERROR_MESSAGES.notFound };
     }
 
+    const filterBefore = inputValue(elements.categoryFilter);
     const stored = loadCategories();
     const tasks = loadTasks();
     const nextCategories = stored.filter((entry) => categoryKey(entry) !== categoryKey(found));
@@ -458,6 +577,7 @@
     syncCategoryInput(found, "");
     showCategoryError("");
     renderCategories();
+    syncCategoryFilter(found, "", filterBefore);
     refresh();
     return { ok: true, category: found, categories: nextCategories, tasks: nextTasks };
   }
@@ -778,7 +898,7 @@
     return label;
   }
 
-  function renderTasks(tasks, indices, total) {
+  function renderTasks(tasks, indices, total, filters) {
     if (!elements.taskList) return;
 
     const collection = Array.isArray(tasks) ? tasks : [];
@@ -825,12 +945,20 @@
     });
 
     elements.taskList.replaceChildren(...items);
-    updateTaskEmptyStates(totalTasks, items.length);
+    updateTaskEmptyStates(totalTasks, items.length, filters);
   }
 
-  function updateTaskEmptyStates(total, shown) {
+  function updateTaskEmptyStates(total, shown, filters) {
     if (elements.emptyState) elements.emptyState.hidden = total > 0;
-    if (elements.searchEmptyState) elements.searchEmptyState.hidden = !(total > 0 && shown === 0);
+    if (!elements.searchEmptyState) return;
+    const noResults = total > 0 && shown === 0;
+    elements.searchEmptyState.hidden = !noResults;
+    if (noResults) {
+      const active = normalizeFilters(filters);
+      elements.searchEmptyState.textContent = active.query
+        ? EMPTY_RESULTS_TEXT.search
+        : EMPTY_RESULTS_TEXT.filters;
+    }
   }
 
   function findTaskIndex(tasks, identifier) {
@@ -940,11 +1068,13 @@
 
   function refresh() {
     const tasks = loadTasks();
-    const entries = visibleTaskEntries(tasks, inputValue(elements.searchInput));
+    const filters = activeFiltersFromControls();
+    const entries = visibleTaskEntries(tasks, filters);
     renderTasks(
       entries.map((entry) => entry.task),
       entries.map((entry) => entry.index),
-      tasks.length
+      tasks.length,
+      filters
     );
     renderCategories();
   }
@@ -964,6 +1094,15 @@
     }
     if (elements.searchInput) {
       elements.searchInput.addEventListener("input", handleSearchInput);
+    }
+    if (elements.categoryFilter) {
+      elements.categoryFilter.addEventListener("change", handleCategoryFilterChange);
+    }
+    if (elements.statusFilter) {
+      elements.statusFilter.addEventListener("change", handleStatusFilterChange);
+    }
+    if (elements.clearFiltersButton) {
+      elements.clearFiltersButton.addEventListener("click", handleClearFilters);
     }
     if (elements.editCancelButton) {
       elements.editCancelButton.addEventListener("click", cancelEdit);
@@ -994,6 +1133,7 @@
     CATEGORY_STORAGE_KEY,
     TASK_FIELDS,
     STATUS_VALUES,
+    STATUS_LABELS,
     COMPLETED_STATUS,
     COMPLETED_LABEL,
     OVERDUE_TEXT,
@@ -1021,10 +1161,22 @@
     loadTasks,
     normalizeSearchText,
     taskMatchesSearch,
+    normalizeFilters,
+    taskMatchesCategory,
+    taskMatchesStatus,
+    taskMatchesFilters,
     filterTasks,
     visibleTaskEntries,
-    renderTasks,
+    activeFiltersFromControls,
+    renderFilterOptions,
+    syncCategoryFilter,
+    clearFilters,
     handleSearchInput,
+    handleCategoryFilterChange,
+    handleStatusFilterChange,
+    handleClearFilters,
+    statusLabel,
+    renderTasks,
     refresh,
     readForm,
     normalizeInput,

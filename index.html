@@ -83,6 +83,21 @@
         <input type="search" id="task-search" name="search" autocomplete="off" aria-describedby="task-search-hint">
         <small id="task-search-hint" class="field-hint">يبحث في العنوان والملاحظات فقط.</small>
       </div>
+      <div class="task-filters" role="group" aria-label="عوامل تصفية المهام">
+        <div class="field">
+          <label for="task-category-filter">تصفية حسب الفئة</label>
+          <select id="task-category-filter" name="categoryFilter">
+            <option value="">كل الفئات</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="task-status-filter">تصفية حسب الحالة</label>
+          <select id="task-status-filter" name="statusFilter">
+            <option value="">كل الحالات</option>
+          </select>
+        </div>
+        <button type="button" id="task-filters-clear" class="task-filters-clear">مسح عوامل التصفية</button>
+      </div>
       <p id="task-list-empty" class="empty-state" role="status">لا توجد مهام بعد. أضف مهمة جديدة من النموذج أعلاه.</p>
       <p id="task-search-empty" class="empty-state" role="status" hidden>لا توجد مهام مطابقة لبحثك.</p>
       <ul id="task-list" class="task-list" aria-live="polite"></ul>
