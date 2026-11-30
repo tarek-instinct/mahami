@@ -1,0 +1,48 @@
+=== after 360px ===
+viewport={"width": 345, "height": 900, "innerWidth": 360}
+document={"scrollWidth": 345, "clientWidth": 345, "horizontalScroll": false}
+body={"scrollWidth": 345, "clientWidth": 345, "overflowX": "hidden"}
+counts={"visible": 116, "controls": 30, "tasks": 3, "categories": 3}
+pageHeight=3166
+overflowing=[]
+clipped=[]
+overlaps=[]
+screenshot=responsive-after-360.png
+state=edit document={"scrollWidth": 345, "clientWidth": 345, "horizontalScroll": false} counts={"visible": 117, "controls": 31, "tasks": 3, "categories": 3} overflowing=[] clipped=[] overlaps=[]
+state=search document={"scrollWidth": 345, "clientWidth": 345, "horizontalScroll": false} counts={"visible": 104, "controls": 27, "tasks": 2, "categories": 3} overflowing=[] clipped=[] overlaps=[]
+state=filter document={"scrollWidth": 345, "clientWidth": 345, "horizontalScroll": false} counts={"visible": 89, "controls": 24, "tasks": 1, "categories": 3} overflowing=[] clipped=[] overlaps=[]
+after-interaction-document={"scrollWidth": 345, "clientWidth": 345, "horizontalScroll": false}
+after-interaction-overflowing=[]
+=== after 768px ===
+viewport={"width": 753, "height": 900, "innerWidth": 768}
+document={"scrollWidth": 753, "clientWidth": 753, "horizontalScroll": false}
+body={"scrollWidth": 753, "clientWidth": 753, "overflowX": "hidden"}
+counts={"visible": 116, "controls": 30, "tasks": 3, "categories": 3}
+pageHeight=2569
+overflowing=[]
+clipped=[]
+overlaps=[]
+screenshot=responsive-after-768.png
+state=edit document={"scrollWidth": 753, "clientWidth": 753, "horizontalScroll": false} counts={"visible": 117, "controls": 31, "tasks": 3, "categories": 3} overflowing=[] clipped=[] overlaps=[]
+state=search document={"scrollWidth": 753, "clientWidth": 753, "horizontalScroll": false} counts={"visible": 104, "controls": 27, "tasks": 2, "categories": 3} overflowing=[] clipped=[] overlaps=[]
+state=filter document={"scrollWidth": 753, "clientWidth": 753, "horizontalScroll": false} counts={"visible": 89, "controls": 24, "tasks": 1, "categories": 3} overflowing=[] clipped=[] overlaps=[]
+after-interaction-document={"scrollWidth": 753, "clientWidth": 753, "horizontalScroll": false}
+after-interaction-overflowing=[]
+=== interaction checks ===
+PASS 360px add task through the form tasks 3 -> 4
+PASS 360px category filter narrows the list value=عمل shown=1
+PASS 360px clear filters restores the list shown=4
+PASS 360px search narrows to one matching task shown=1
+PASS 360px edit enters form-edit mode with the title loaded مراجعة تخطيط الواجهة على الشاش
+PASS 360px saving an edit updates the visible task 
+PASS 360px delete removes a task tasks 4 -> 3
+PASS 360px no document-level horizontal scroll after interaction {"scrollWidth": 345, "clientWidth": 345, "horizontalScroll": false}
+PASS 768px add task through the form tasks 3 -> 4
+PASS 768px category filter narrows the list value=عمل shown=1
+PASS 768px clear filters restores the list shown=4
+PASS 768px search narrows to one matching task shown=1
+PASS 768px edit enters form-edit mode with the title loaded مراجعة تخطيط الواجهة على الشاش
+PASS 768px saving an edit updates the visible task 
+PASS 768px delete removes a task tasks 4 -> 3
+PASS 768px no document-level horizontal scroll after interaction {"scrollWidth": 753, "clientWidth": 753, "horizontalScroll": false}
+total=16 pass=16 fail=0
