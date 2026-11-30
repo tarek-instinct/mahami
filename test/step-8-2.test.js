@@ -43,6 +43,20 @@ async function loadApp() {
     resources: "usable",
     runScripts: "dangerously",
     virtualConsole,
+    beforeParse(window) {
+      const store = Object.create(null);
+      Object.defineProperty(window, "localStorage", {
+        configurable: true,
+        value: {
+          getItem(key) {
+            return Object.prototype.hasOwnProperty.call(store, key) ? store[key] : null;
+          },
+          setItem(key, value) {
+            store[key] = String(value);
+          },
+        },
+      });
+    },
   });
   await new Promise((resolve) => {
     if (dom.window.document.readyState === "complete") resolve();

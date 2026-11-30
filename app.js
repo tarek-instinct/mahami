@@ -71,7 +71,22 @@
     search: "لا توجد مهام مطابقة لبحثك.",
     filters: "لا توجد مهام مطابقة لعوامل التصفية.",
   };
+  const STORAGE_STATUS = {
+    ok: "ok",
+    error: "error",
+  };
+  const STORAGE_ERROR_TEXT = {
+    tasks: "تعذّر قراءة المهام المخزّنة. بياناتك لم تتغير. أصلح التخزين ثم أعد المحاولة.",
+    categories: "تعذّر قراءة الفئات المخزّنة. بياناتك لم تتغير. أصلح التخزين ثم أعد المحاولة.",
+    both: "تعذّر قراءة المهام والفئات المخزّنة. بياناتك لم تتغير. أصلح التخزين ثم أعد المحاولة.",
+    blocked: "تعذّر قراءة البيانات المخزّنة. لم يتم حفظ أي تغيير. أصلح التخزين ثم أعد المحاولة.",
+    retry: "إعادة المحاولة",
+  };
 
+  const storageState = {
+    [STORAGE_KEY]: { status: STORAGE_STATUS.ok, reason: null },
+    [CATEGORY_STORAGE_KEY]: { status: STORAGE_STATUS.ok, reason: null },
+  };
   const elements = Object.create(null);
   let lastIdTime = 0;
   let idSequence = 0;
@@ -109,17 +124,52 @@
     elements.categoryError = document.getElementById("category-error");
     elements.categoryList = document.getElementById("category-list");
     elements.categoryEmptyState = document.getElementById("category-list-empty");
+    elements.storageError = document.getElementById("storage-error");
+    elements.storageErrorMessage = document.getElementById("storage-error-message");
+    elements.storageRetryButton = document.getElementById("storage-retry");
   }
 
-  function loadTasks() {
+  function recordStorageResult(key, result) {
+    storageState[key] = result.ok
+      ? { status: STORAGE_STATUS.ok, reason: null }
+      : { status: STORAGE_STATUS.error, reason: result.reason };
+  }
+
+  function getStorageStatus(key) {
+    const entry = storageState[key];
+    return entry ? entry.status : STORAGE_STATUS.ok;
+  }
+
+  function readRawValue(key) {
     try {
-      const stored = window.localStorage.getItem(STORAGE_KEY);
-      if (!stored) return [];
-      const parsed = JSON.parse(stored);
-      return Array.isArray(parsed) ? parsed : [];
+      return { ok: true, raw: window.localStorage.getItem(key) };
     } catch (error) {
-      return [];
+      return { ok: false, raw: null, reason: "read" };
     }
+  }
+
+  function parseStoredCollection(raw) {
+    if (raw === null || raw === "") return { ok: true, value: [], reason: null };
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (error) {
+      return { ok: false, value: [], reason: "parse" };
+    }
+    if (!Array.isArray(parsed)) return { ok: false, value: [], reason: "shape" };
+    return { ok: true, value: parsed, reason: null };
+  }
+
+  function readTaskStore() {
+    const read = readRawValue(STORAGE_KEY);
+    const parsed = read.ok ? parseStoredCollection(read.raw) : read;
+    recordStorageResult(STORAGE_KEY, parsed);
+    return {
+      ok: parsed.ok,
+      value: parsed.ok ? parsed.value : [],
+      raw: read.raw,
+      reason: parsed.reason,
+    };
   }
 
   function normalizeCategoryName(value) {
@@ -131,37 +181,73 @@
     return normalizeCategoryName(value).toLowerCase();
   }
 
-  function loadCategories() {
-    try {
-      const stored = window.localStorage.getItem(CATEGORY_STORAGE_KEY);
-      if (!stored) return [];
-      const parsed = JSON.parse(stored);
-      if (!Array.isArray(parsed)) return [];
-      const seen = Object.create(null);
-      const result = [];
-      parsed.forEach((entry) => {
-        const name = normalizeCategoryName(entry);
-        const key = categoryKey(name);
-        if (!name || !key || seen[key]) return;
-        seen[key] = true;
-        result.push(name);
-      });
-      return result;
-    } catch (error) {
-      return [];
+  function readCategoryStore() {
+    const read = readRawValue(CATEGORY_STORAGE_KEY);
+    const parsed = read.ok ? parseStoredCollection(read.raw) : read;
+    if (!parsed.ok) {
+      recordStorageResult(CATEGORY_STORAGE_KEY, parsed);
+      return { ok: false, value: [], raw: read.raw, reason: parsed.reason };
     }
+    const seen = Object.create(null);
+    const result = [];
+    parsed.value.forEach((entry) => {
+      const name = normalizeCategoryName(entry);
+      const key = categoryKey(name);
+      if (!name || !key || seen[key]) return;
+      seen[key] = true;
+      result.push(name);
+    });
+    recordStorageResult(CATEGORY_STORAGE_KEY, parsed);
+    return { ok: true, value: result, raw: read.raw, reason: null };
   }
 
-  function saveCategories(categories) {
+  function loadTasks() {
+    return readTaskStore().value;
+  }
+
+  function loadCategories() {
+    return readCategoryStore().value;
+  }
+
+  function writeCollection(key, value, expectedRaw) {
+    const check = readRawValue(key);
+    const parsed = check.ok ? parseStoredCollection(check.raw) : check;
+    if (!parsed.ok || check.raw !== expectedRaw) {
+      recordStorageResult(key, {
+        ok: false,
+        reason: parsed.ok ? "conflict" : parsed.reason,
+      });
+      renderStorageError();
+      return false;
+    }
+    recordStorageResult(key, { ok: true, reason: null });
     try {
-      window.localStorage.setItem(CATEGORY_STORAGE_KEY, JSON.stringify(categories));
+      window.localStorage.setItem(key, JSON.stringify(value));
       return true;
     } catch (error) {
       return false;
     }
   }
 
-  function availableCategories() {
+  function saveTasks(tasks) {
+    const current = readTaskStore();
+    if (!current.ok) {
+      renderStorageError();
+      return false;
+    }
+    return writeCollection(STORAGE_KEY, tasks, current.raw);
+  }
+
+  function saveCategories(categories) {
+    const current = readCategoryStore();
+    if (!current.ok) {
+      renderStorageError();
+      return false;
+    }
+    return writeCollection(CATEGORY_STORAGE_KEY, categories, current.raw);
+  }
+
+  function collectAvailableCategories(categories, tasks) {
     const result = [];
     const seen = Object.create(null);
     function include(value) {
@@ -171,9 +257,60 @@
       seen[key] = true;
       result.push(name);
     }
-    loadCategories().forEach(include);
-    loadTasks().forEach((task) => include(fieldValue(task, "category")));
+    (Array.isArray(categories) ? categories : []).forEach(include);
+    (Array.isArray(tasks) ? tasks : []).forEach((task) => include(fieldValue(task, "category")));
     return result;
+  }
+
+  function availableCategories() {
+    return collectAvailableCategories(loadCategories(), loadTasks());
+  }
+
+  function storageErrorMessage() {
+    const tasksFailed = getStorageStatus(STORAGE_KEY) === STORAGE_STATUS.error;
+    const categoriesFailed = getStorageStatus(CATEGORY_STORAGE_KEY) === STORAGE_STATUS.error;
+    if (tasksFailed && categoriesFailed) return STORAGE_ERROR_TEXT.both;
+    if (tasksFailed) return STORAGE_ERROR_TEXT.tasks;
+    if (categoriesFailed) return STORAGE_ERROR_TEXT.categories;
+    return "";
+  }
+
+  function renderStorageError() {
+    const message = storageErrorMessage();
+    if (elements.storageError) {
+      elements.storageError.hidden = !message;
+      if (elements.storageErrorMessage) elements.storageErrorMessage.textContent = message;
+    }
+    if (elements.storageRetryButton) elements.storageRetryButton.textContent = STORAGE_ERROR_TEXT.retry;
+  }
+
+  function retryStorage() {
+    const tasks = readTaskStore();
+    const categories = readCategoryStore();
+    refresh();
+    renderStorageError();
+    return {
+      ok: tasks.ok && categories.ok,
+      tasks: tasks.ok,
+      categories: categories.ok,
+    };
+  }
+
+  function handleStorageRetry(event) {
+    if (event && typeof event.preventDefault === "function") event.preventDefault();
+    return retryStorage();
+  }
+
+  function blockTaskMutation() {
+    showFormError(STORAGE_ERROR_TEXT.blocked);
+    renderStorageError();
+    return { ok: false, reason: "storage", error: STORAGE_ERROR_TEXT.blocked };
+  }
+
+  function blockCategoryMutation() {
+    showCategoryError(STORAGE_ERROR_TEXT.blocked);
+    renderStorageError();
+    return { ok: false, reason: "storage", error: STORAGE_ERROR_TEXT.blocked };
   }
 
   function fieldValue(task, field) {
@@ -258,7 +395,8 @@
     const currentStatus = inputValue(elements.statusFilter);
 
     if (elements.categoryFilter) {
-      const names = availableCategories();
+      const categoryFailed = getStorageStatus(CATEGORY_STORAGE_KEY) === STORAGE_STATUS.error;
+      const names = categoryFailed ? [] : availableCategories();
       const options = [selectOption("", FILTER_TEXT.allCategories)].concat(
         names.map((name) => selectOption(name, name))
       );
@@ -411,7 +549,9 @@
   }
 
   function renderCategories() {
-    const names = availableCategories();
+    let names = availableCategories();
+    const categoryFailed = getStorageStatus(CATEGORY_STORAGE_KEY) === STORAGE_STATUS.error;
+    if (categoryFailed) names = [];
     renderFilterOptions();
 
     if (elements.categoryDatalist) {
@@ -452,7 +592,7 @@
       elements.categoryList.replaceChildren(...items);
     }
     if (elements.categoryEmptyState) {
-      elements.categoryEmptyState.hidden = names.length > 0;
+      elements.categoryEmptyState.hidden = categoryFailed || names.length > 0;
     }
   }
 
@@ -462,14 +602,16 @@
       showCategoryError(CATEGORY_ERROR_MESSAGES.invalid);
       return { ok: false, reason: "invalid", error: CATEGORY_ERROR_MESSAGES.invalid };
     }
-    const stored = loadCategories();
+    const current = readCategoryStore();
+    if (!current.ok) return blockCategoryMutation();
+    const stored = current.value;
     const duplicate = stored.some((item) => categoryKey(item) === categoryKey(category));
     if (duplicate) {
       showCategoryError(CATEGORY_ERROR_MESSAGES.duplicate);
       return { ok: false, reason: "duplicate", error: CATEGORY_ERROR_MESSAGES.duplicate, category };
     }
     const next = stored.concat([category]);
-    if (!saveCategories(next)) {
+    if (!writeCollection(CATEGORY_STORAGE_KEY, next, current.raw)) {
       showCategoryError(CATEGORY_ERROR_MESSAGES.save);
       return { ok: false, reason: "save", error: CATEGORY_ERROR_MESSAGES.save, category };
     }
@@ -489,12 +631,12 @@
     return categoryKey(fieldValue(task, "category")) === categoryKey(name);
   }
 
-  function persistCategoryChange(nextTasks, nextCategories, originalTasks, originalCategories) {
+  function persistCategoryChange(nextTasks, nextCategories, originalTasks, originalCategories, tasksRaw, categoriesRaw) {
     const tasksChanged = JSON.stringify(nextTasks) !== JSON.stringify(originalTasks);
     const categoriesChanged = JSON.stringify(nextCategories) !== JSON.stringify(originalCategories);
-    if (tasksChanged && !saveTasks(nextTasks)) return false;
-    if (categoriesChanged && !saveCategories(nextCategories)) {
-      if (tasksChanged) saveTasks(originalTasks);
+    if (tasksChanged && !writeCollection(STORAGE_KEY, nextTasks, tasksRaw)) return false;
+    if (categoriesChanged && !writeCollection(CATEGORY_STORAGE_KEY, nextCategories, categoriesRaw)) {
+      if (tasksChanged) writeCollection(STORAGE_KEY, originalTasks, JSON.stringify(nextTasks));
       return false;
     }
     return true;
@@ -515,18 +657,22 @@
       return { ok: false, reason: "invalid", error: CATEGORY_ERROR_MESSAGES.invalid };
     }
     const from = normalizeCategoryName(oldName);
-    const found = availableCategories().filter((name) => categoryKey(name) === categoryKey(from))[0];
+    const categoriesRead = readCategoryStore();
+    const tasksRead = readTaskStore();
+    if (!categoriesRead.ok || !tasksRead.ok) return blockCategoryMutation();
+    const found = collectAvailableCategories(categoriesRead.value, tasksRead.value)
+      .filter((name) => categoryKey(name) === categoryKey(from))[0];
     if (!found) {
       showCategoryError(CATEGORY_ERROR_MESSAGES.notFound);
       return { ok: false, reason: "not-found", error: CATEGORY_ERROR_MESSAGES.notFound };
     }
     if (categoryKey(to) === categoryKey(found)) {
       showCategoryError("");
-      return { ok: true, unchanged: true, category: found, categories: loadCategories() };
+      return { ok: true, unchanged: true, category: found, categories: categoriesRead.value };
     }
 
     const filterBefore = inputValue(elements.categoryFilter);
-    const stored = loadCategories();
+    const stored = categoriesRead.value;
     const storedIndex = stored.map(categoryKey).indexOf(categoryKey(found));
     const duplicate = stored.some((name, index) => index !== storedIndex && categoryKey(name) === categoryKey(to));
     if (duplicate) {
@@ -537,11 +683,11 @@
     const nextCategories = stored.slice();
     if (storedIndex >= 0) nextCategories[storedIndex] = to;
     else nextCategories.push(to);
-    const tasks = loadTasks();
+    const tasks = tasksRead.value;
     const nextTasks = tasks.map((task) =>
       taskUsesCategory(task, found) ? Object.assign({}, task, { category: to }) : task
     );
-    if (!persistCategoryChange(nextTasks, nextCategories, tasks, stored)) {
+    if (!persistCategoryChange(nextTasks, nextCategories, tasks, stored, tasksRead.raw, categoriesRead.raw)) {
       showCategoryError(CATEGORY_ERROR_MESSAGES.save);
       return { ok: false, reason: "save", error: CATEGORY_ERROR_MESSAGES.save, category: found };
     }
@@ -556,20 +702,24 @@
 
   function deleteCategory(name) {
     const target = normalizeCategoryName(name);
-    const found = availableCategories().filter((entry) => categoryKey(entry) === categoryKey(target))[0];
+    const categoriesRead = readCategoryStore();
+    const tasksRead = readTaskStore();
+    if (!categoriesRead.ok || !tasksRead.ok) return blockCategoryMutation();
+    const found = collectAvailableCategories(categoriesRead.value, tasksRead.value)
+      .filter((entry) => categoryKey(entry) === categoryKey(target))[0];
     if (!found) {
       showCategoryError(CATEGORY_ERROR_MESSAGES.notFound);
       return { ok: false, reason: "not-found", error: CATEGORY_ERROR_MESSAGES.notFound };
     }
 
     const filterBefore = inputValue(elements.categoryFilter);
-    const stored = loadCategories();
-    const tasks = loadTasks();
+    const stored = categoriesRead.value;
+    const tasks = tasksRead.value;
     const nextCategories = stored.filter((entry) => categoryKey(entry) !== categoryKey(found));
     const nextTasks = tasks.map((task) =>
       taskUsesCategory(task, found) ? Object.assign({}, task, { category: "" }) : task
     );
-    if (!persistCategoryChange(nextTasks, nextCategories, tasks, stored)) {
+    if (!persistCategoryChange(nextTasks, nextCategories, tasks, stored, tasksRead.raw, categoriesRead.raw)) {
       showCategoryError(CATEGORY_ERROR_MESSAGES.save);
       return { ok: false, reason: "save", error: CATEGORY_ERROR_MESSAGES.save, category: found };
     }
@@ -655,10 +805,11 @@
   }
 
   function startEdit(identifier) {
-    const tasks = loadTasks();
-    const index = findTaskIndex(tasks, identifier);
+    const current = readTaskStore();
+    if (!current.ok) return blockTaskMutation();
+    const index = findTaskIndex(current.value, identifier);
     if (index < 0) return { ok: false, reason: "not-found" };
-    return populateForm(tasks[index], identifier);
+    return populateForm(current.value[index], identifier);
   }
 
   function nextId(tasks) {
@@ -703,15 +854,6 @@
     return { ok: true, task: buildTask(input, Array.isArray(tasks) ? tasks : loadTasks()) };
   }
 
-  function saveTasks(tasks) {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
-      return true;
-    } catch (error) {
-      return false;
-    }
-  }
-
   function clearForm() {
     if (elements.taskForm && typeof elements.taskForm.reset === "function") {
       elements.taskForm.reset();
@@ -719,11 +861,13 @@
   }
 
   function submitTask() {
-    const tasks = loadTasks();
+    const current = readTaskStore();
+    if (!current.ok) return blockTaskMutation();
+    const tasks = current.value;
     const built = buildTaskFromForm(tasks);
     if (!built.ok) return built;
 
-    if (!saveTasks(tasks.concat([built.task]))) {
+    if (!writeCollection(STORAGE_KEY, tasks.concat([built.task]), current.raw)) {
       showFormError(ERROR_MESSAGES.save);
       return { ok: false, reason: "save", error: ERROR_MESSAGES.save };
     }
@@ -758,7 +902,9 @@
     const target = identifier == null ? editingIdentifier : identifier;
     if (target == null || target === "") return { ok: false, reason: "not-found" };
 
-    const tasks = loadTasks();
+    const current = readTaskStore();
+    if (!current.ok) return blockTaskMutation();
+    const tasks = current.value;
     let index = -1;
     if (editingTarget && (target == null || target === editingIdentifier)) {
       index = findSnapshotIndex(tasks, editingTarget);
@@ -780,7 +926,7 @@
     const next = tasks.slice();
     next[index] = updated;
 
-    if (!saveTasks(next)) {
+    if (!writeCollection(STORAGE_KEY, next, current.raw)) {
       showFormError(ERROR_MESSAGES.save);
       return { ok: false, reason: "save", error: ERROR_MESSAGES.save };
     }
@@ -949,8 +1095,13 @@
   }
 
   function updateTaskEmptyStates(total, shown, filters) {
-    if (elements.emptyState) elements.emptyState.hidden = total > 0;
+    const taskFailed = getStorageStatus(STORAGE_KEY) === STORAGE_STATUS.error;
+    if (elements.emptyState) elements.emptyState.hidden = taskFailed || total > 0;
     if (!elements.searchEmptyState) return;
+    if (taskFailed) {
+      elements.searchEmptyState.hidden = true;
+      return;
+    }
     const noResults = total > 0 && shown === 0;
     elements.searchEmptyState.hidden = !noResults;
     if (noResults) {
@@ -1005,7 +1156,9 @@
   }
 
   function completeTask(identifier) {
-    const tasks = loadTasks();
+    const current = readTaskStore();
+    if (!current.ok) return blockTaskMutation();
+    const tasks = current.value;
     const index = findTaskIndex(tasks, identifier);
     if (index < 0) return { ok: false, reason: "not-found" };
 
@@ -1017,7 +1170,9 @@
     const updated = Object.assign({}, task, { status: COMPLETED_STATUS });
     const next = tasks.slice();
     next[index] = updated;
-    if (!saveTasks(next)) return { ok: false, reason: "save" };
+    if (!writeCollection(STORAGE_KEY, next, current.raw)) {
+      return { ok: false, reason: "save" };
+    }
 
     refresh();
     return { ok: true, task: updated };
@@ -1026,14 +1181,16 @@
   function deleteTask(identifier) {
     if (identifier == null || identifier === "") return { ok: false, reason: "not-found" };
 
-    const tasks = loadTasks();
+    const current = readTaskStore();
+    if (!current.ok) return blockTaskMutation();
+    const tasks = current.value;
     const index = findTaskIndex(tasks, identifier);
     if (index < 0) return { ok: false, reason: "not-found" };
 
     const removed = tasks[index];
     const next = tasks.slice();
     next.splice(index, 1);
-    if (!saveTasks(next)) {
+    if (!writeCollection(STORAGE_KEY, next, current.raw)) {
       showFormError(ERROR_MESSAGES.delete);
       return { ok: false, reason: "save", task: removed, error: ERROR_MESSAGES.delete };
     }
@@ -1077,6 +1234,7 @@
       tasks.length,
       filters
     );
+    renderStorageError();
   }
 
   function handleSearchInput() {
@@ -1116,6 +1274,9 @@
     if (elements.categoryList) {
       elements.categoryList.addEventListener("click", handleCategoryListClick);
     }
+    if (elements.storageRetryButton) {
+      elements.storageRetryButton.addEventListener("click", handleStorageRetry);
+    }
     refresh();
     document.documentElement.dataset.appReady = "true";
   }
@@ -1137,6 +1298,10 @@
     COMPLETED_STATUS,
     COMPLETED_LABEL,
     OVERDUE_TEXT,
+    getStorageStatus,
+    storageErrorMessage,
+    retryStorage,
+    handleStorageRetry,
     isCompleted,
     parseDateOnly,
     isValidDateOnly,

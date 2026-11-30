@@ -93,6 +93,39 @@ body {
   gap: 0.75rem;
 }
 
+.storage-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid #b3261e;
+  border-radius: var(--radius);
+  background-color: #fff4f2;
+  color: #8c1d18;
+  text-align: start;
+}
+
+.storage-error p {
+  margin: 0;
+}
+
+.storage-error button {
+  padding: 0.35rem 0.9rem;
+  border: 1px solid #8c1d18;
+  border-radius: var(--radius);
+  background-color: transparent;
+  color: #8c1d18;
+  cursor: pointer;
+}
+
+.storage-error button:hover {
+  background-color: #8c1d18;
+  color: var(--color-accent-text);
+}
+
 .task-search {
   margin-block-end: 1rem;
 }
