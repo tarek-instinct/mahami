@@ -21,13 +21,29 @@
     in_progress: "قيد التنفيذ",
     done: "مكتملة",
   };
+  const STATUS_VALUES = ["pending", "in-progress", "done"];
+  const ERROR_MESSAGES = {
+    title: "العنوان مطلوب.",
+    status: "اختر حالة صحيحة للمهمة.",
+    dueDate: "أدخل تاريخًا صحيحًا للاستحقاق.",
+    save: "تعذّر حفظ المهمة. يرجى المحاولة مرة أخرى.",
+  };
+  const DUE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
   const elements = Object.create(null);
+  let lastIdTime = 0;
+  let idSequence = 0;
 
   function cacheElements() {
     elements.taskForm = document.getElementById("task-form");
     elements.taskList = document.getElementById("task-list");
     elements.emptyState = document.getElementById("task-list-empty");
+    elements.formError = document.getElementById("task-form-error");
+    elements.titleInput = document.getElementById("task-title");
+    elements.notesInput = document.getElementById("task-notes");
+    elements.categoryInput = document.getElementById("task-category");
+    elements.dueDateInput = document.getElementById("task-due-date");
+    elements.statusInput = document.getElementById("task-status");
   }
 
   function loadTasks() {
@@ -49,6 +65,122 @@
 
   function statusLabel(value) {
     return STATUS_LABELS[value] || value;
+  }
+
+  function inputValue(element) {
+    if (!element) return "";
+    return element.value == null ? "" : String(element.value);
+  }
+
+  function readForm() {
+    return {
+      title: inputValue(elements.titleInput),
+      notes: inputValue(elements.notesInput),
+      category: inputValue(elements.categoryInput),
+      dueDate: inputValue(elements.dueDateInput),
+      status: inputValue(elements.statusInput),
+    };
+  }
+
+  function normalizeInput(input) {
+    const source = input || Object.create(null);
+    const normalized = Object.create(null);
+    TASK_FIELDS.forEach((field) => {
+      const value = source[field] == null ? "" : String(source[field]);
+      normalized[field] = field === "status" ? value : value.trim();
+    });
+    return normalized;
+  }
+
+  function validateInput(input) {
+    const normalized = normalizeInput(input);
+    if (!normalized.title) return ERROR_MESSAGES.title;
+    if (STATUS_VALUES.indexOf(normalized.status) === -1) return ERROR_MESSAGES.status;
+    if (normalized.dueDate && !DUE_DATE_PATTERN.test(normalized.dueDate)) return ERROR_MESSAGES.dueDate;
+    return null;
+  }
+
+  function showFormError(message) {
+    if (!elements.formError) return;
+    elements.formError.textContent = message || "";
+    elements.formError.hidden = !message;
+  }
+
+  function nextId(tasks) {
+    const used = Object.create(null);
+    (Array.isArray(tasks) ? tasks : []).forEach((task) => {
+      const id = fieldValue(task, "id");
+      if (id) used[id] = true;
+    });
+    let id;
+    do {
+      const now = Date.now();
+      if (now === lastIdTime) idSequence += 1;
+      else {
+        lastIdTime = now;
+        idSequence = 0;
+      }
+      id = "task-" + now + "-" + idSequence + "-" + Math.random().toString(36).slice(2, 10);
+    } while (used[id]);
+    return id;
+  }
+
+  function buildTask(input, tasks) {
+    const normalized = normalizeInput(input);
+    return {
+      id: nextId(tasks),
+      title: normalized.title,
+      notes: normalized.notes,
+      category: normalized.category,
+      dueDate: normalized.dueDate,
+      status: normalized.status,
+    };
+  }
+
+  function buildTaskFromForm(tasks) {
+    const input = normalizeInput(readForm());
+    const error = validateInput(input);
+    if (error) {
+      showFormError(error);
+      return { ok: false, reason: "validation", error };
+    }
+    showFormError("");
+    return { ok: true, task: buildTask(input, Array.isArray(tasks) ? tasks : loadTasks()) };
+  }
+
+  function saveTasks(tasks) {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function clearForm() {
+    if (elements.taskForm && typeof elements.taskForm.reset === "function") {
+      elements.taskForm.reset();
+    }
+  }
+
+  function submitTask() {
+    const tasks = loadTasks();
+    const built = buildTaskFromForm(tasks);
+    if (!built.ok) return built;
+
+    if (!saveTasks(tasks.concat([built.task]))) {
+      showFormError(ERROR_MESSAGES.save);
+      return { ok: false, reason: "save", error: ERROR_MESSAGES.save };
+    }
+
+    clearForm();
+    refresh();
+    return { ok: true, task: built.task };
+  }
+
+  function handleSubmit(event) {
+    if (event && typeof event.preventDefault === "function") event.preventDefault();
+    submitTask();
   }
 
   function createField(field, value) {
@@ -104,6 +236,9 @@
 
   function init() {
     cacheElements();
+    if (elements.taskForm) {
+      elements.taskForm.addEventListener("submit", handleSubmit);
+    }
     refresh();
     document.documentElement.dataset.appReady = "true";
   }
@@ -119,11 +254,21 @@
   window.MahamiApp = {
     STORAGE_KEY,
     TASK_FIELDS,
+    STATUS_VALUES,
     elements,
     start,
     loadTasks,
     renderTasks,
     refresh,
+    readForm,
+    normalizeInput,
+    validateInput,
+    buildTask,
+    buildTaskFromForm,
+    saveTasks,
+    clearForm,
+    submitTask,
+    handleSubmit,
   };
 
   start();
