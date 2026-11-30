@@ -206,11 +206,11 @@
 
   function isOverdue(task, today) {
     if (!task || typeof task !== "object" || isCompleted(task)) return false;
-    const due = fieldValue(task, "dueDate");
-    if (!isValidDateOnly(due)) return false;
-    const current = today == null || today === "" ? todayDateOnly() : String(today).trim();
-    if (!isValidDateOnly(current)) return false;
-    return due < current;
+    const due = parseDateOnly(fieldValue(task, "dueDate"));
+    if (!due) return false;
+    const current = parseDateOnly(today == null || today === "" ? todayDateOnly() : today);
+    if (!current) return false;
+    return due.text < current.text;
   }
 
   function inputValue(element) {
