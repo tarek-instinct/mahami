@@ -3,6 +3,18 @@
 
   const STORAGE_KEY = "mahami.tasks";
   const TASK_FIELDS = ["title", "notes", "category", "dueDate", "status"];
+  const FIELD_LABELS = {
+    notes: "ملاحظات",
+    category: "الفئة",
+    dueDate: "تاريخ الاستحقاق",
+    status: "الحالة",
+  };
+  const FIELD_CLASSES = {
+    notes: "task-notes",
+    category: "task-category",
+    dueDate: "task-due-date",
+    status: "task-status",
+  };
 
   const elements = Object.create(null);
 
@@ -12,17 +24,60 @@
     elements.emptyState = document.getElementById("task-list-empty");
   }
 
+  function loadTasks() {
+    try {
+      const stored = window.localStorage.getItem(STORAGE_KEY);
+      if (!stored) return [];
+      const parsed = JSON.parse(stored);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function fieldValue(task, field) {
+    if (!task || typeof task !== "object") return "";
+    const value = task[field];
+    return value == null ? "" : String(value);
+  }
+
+  function createField(field, value) {
+    const row = document.createElement("div");
+    row.className = "task-field";
+
+    const label = document.createElement("dt");
+    label.className = "task-label";
+    label.textContent = FIELD_LABELS[field];
+
+    const content = document.createElement("dd");
+    content.className = FIELD_CLASSES[field];
+    content.textContent = value;
+
+    row.append(label, content);
+    return row;
+  }
+
   function renderTasks(tasks) {
     if (!elements.taskList) return;
 
-    const items = (Array.isArray(tasks) ? tasks : []).map((task) => {
+    const collection = Array.isArray(tasks) ? tasks : [];
+    const items = collection.map((task) => {
       const item = document.createElement("li");
       item.className = "task-item";
 
       const title = document.createElement("p");
       title.className = "task-title";
-      title.textContent = task && task.title != null ? String(task.title) : "";
+      title.textContent = fieldValue(task, "title");
       item.append(title);
+
+      const fields = document.createElement("dl");
+      fields.className = "task-fields";
+      TASK_FIELDS.slice(1).forEach((field) => {
+        const value = fieldValue(task, field);
+        if (value) fields.append(createField(field, value));
+      });
+      if (fields.childElementCount > 0) item.append(fields);
+
       return item;
     });
 
@@ -32,9 +87,13 @@
     }
   }
 
+  function refresh() {
+    renderTasks(loadTasks());
+  }
+
   function init() {
     cacheElements();
-    renderTasks([]);
+    refresh();
     document.documentElement.dataset.appReady = "true";
   }
 
@@ -51,7 +110,9 @@
     TASK_FIELDS,
     elements,
     start,
+    loadTasks,
     renderTasks,
+    refresh,
   };
 
   start();
