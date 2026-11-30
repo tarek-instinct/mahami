@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>مهامي</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <h1>مهامي</h1>
+    <p>تطبيق شخصي لإدارة المهام</p>
+  </header>
+
+  <main class="site-main">
+    <section id="task-form-section" aria-labelledby="task-form-heading">
+      <h2 id="task-form-heading">إضافة مهمة</h2>
+      <form id="task-form">
+        <div class="field">
+          <label for="task-title">العنوان</label>
+          <input type="text" id="task-title" name="title" required>
+        </div>
+        <div class="field">
+          <label for="task-notes">ملاحظات</label>
+          <textarea id="task-notes" name="notes" rows="3"></textarea>
+        </div>
+        <div class="field">
+          <label for="task-category">الفئة</label>
+          <input type="text" id="task-category" name="category">
+        </div>
+        <div class="field">
+          <label for="task-due-date">تاريخ الاستحقاق</label>
+          <input type="date" id="task-due-date" name="dueDate">
+        </div>
+        <div class="field">
+          <label for="task-status">الحالة</label>
+          <select id="task-status" name="status">
+            <option value="pending">قيد الانتظار</option>
+            <option value="in-progress">قيد التنفيذ</option>
+            <option value="done">مكتملة</option>
+          </select>
+        </div>
+        <button type="submit">إضافة مهمة</button>
+      </form>
+    </section>
+
+    <section id="task-list-section" aria-labelledby="task-list-heading">
+      <h2 id="task-list-heading">قائمة المهام</h2>
+      <p id="task-list-empty" class="empty-state">لا توجد مهام بعد.</p>
+      <ul id="task-list" class="task-list"></ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>مهامي — مساحتك الخاصة لتنظيم المهام</p>
+  </footer>
+</body>
+</html>
