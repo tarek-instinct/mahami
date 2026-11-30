@@ -27,7 +27,8 @@
         </div>
         <div class="field">
           <label for="task-category">الفئة</label>
-          <input type="text" id="task-category" name="category">
+          <input type="text" id="task-category" name="category" list="task-categories">
+          <datalist id="task-categories"></datalist>
         </div>
         <div class="field">
           <label for="task-due-date">تاريخ الاستحقاق</label>
@@ -47,6 +48,31 @@
           <button type="button" id="task-edit-cancel" class="task-edit-cancel" hidden>إلغاء التعديل</button>
         </div>
       </form>
+    </section>
+
+    <section id="category-manager-section" aria-labelledby="category-manager-heading">
+      <h2 id="category-manager-heading">إدارة الفئات</h2>
+      <form id="category-add-form" class="category-form">
+        <div class="field">
+          <label for="category-name">اسم الفئة الجديدة</label>
+          <input type="text" id="category-name" name="categoryName">
+        </div>
+        <button type="submit" id="category-add">إضافة فئة</button>
+      </form>
+      <form id="category-rename-form" class="category-form">
+        <div class="field">
+          <label for="category-rename-from">الفئة المراد تغييرها</label>
+          <select id="category-rename-from" name="categoryFrom"></select>
+        </div>
+        <div class="field">
+          <label for="category-rename-to">الاسم الجديد</label>
+          <input type="text" id="category-rename-to" name="categoryTo">
+        </div>
+        <button type="submit" id="category-rename">تغيير اسم الفئة</button>
+      </form>
+      <p id="category-error" class="form-error" role="alert" hidden></p>
+      <p id="category-list-empty" class="empty-state" role="status">لا توجد فئات بعد. أضف فئة جديدة من النموذج أعلاه.</p>
+      <ul id="category-list" class="category-list" aria-live="polite"></ul>
     </section>
 
     <section id="task-list-section" aria-labelledby="task-list-heading">

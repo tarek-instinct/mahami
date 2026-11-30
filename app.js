@@ -2,6 +2,7 @@
   "use strict";
 
   const STORAGE_KEY = "mahami.tasks";
+  const CATEGORY_STORAGE_KEY = "mahami.categories";
   const TASK_FIELDS = ["title", "notes", "category", "dueDate", "status"];
   const FIELD_LABELS = {
     notes: "ملاحظات",
@@ -42,6 +43,17 @@
   const DELETE_TEXT = {
     label: "حذف هذه المهمة",
   };
+  const CATEGORY_ERROR_MESSAGES = {
+    invalid: "اسم الفئة مطلوب.",
+    duplicate: "الفئة موجودة بالفعل.",
+    notFound: "الفئة غير موجودة.",
+    save: "تعذّر حفظ الفئات. يرجى المحاولة مرة أخرى.",
+  };
+  const CATEGORY_TEXT = {
+    deleteLabel: "حذف الفئة",
+    renameLabel: "تغيير اسم الفئة",
+    choose: "اختر فئة",
+  };
 
   const elements = Object.create(null);
   let lastIdTime = 0;
@@ -65,6 +77,15 @@
     elements.taskCompleteTemplate = document.getElementById("task-complete-template");
     elements.taskEditTemplate = document.getElementById("task-edit-template");
     elements.taskDeleteTemplate = document.getElementById("task-delete-template");
+    elements.categoryDatalist = document.getElementById("task-categories");
+    elements.categoryAddForm = document.getElementById("category-add-form");
+    elements.categoryNameInput = document.getElementById("category-name");
+    elements.categoryRenameForm = document.getElementById("category-rename-form");
+    elements.categoryRenameFrom = document.getElementById("category-rename-from");
+    elements.categoryRenameTo = document.getElementById("category-rename-to");
+    elements.categoryError = document.getElementById("category-error");
+    elements.categoryList = document.getElementById("category-list");
+    elements.categoryEmptyState = document.getElementById("category-list-empty");
   }
 
   function loadTasks() {
@@ -76,6 +97,60 @@
     } catch (error) {
       return [];
     }
+  }
+
+  function normalizeCategoryName(value) {
+    if (value == null) return "";
+    return String(value).trim();
+  }
+
+  function categoryKey(value) {
+    return normalizeCategoryName(value).toLowerCase();
+  }
+
+  function loadCategories() {
+    try {
+      const stored = window.localStorage.getItem(CATEGORY_STORAGE_KEY);
+      if (!stored) return [];
+      const parsed = JSON.parse(stored);
+      if (!Array.isArray(parsed)) return [];
+      const seen = Object.create(null);
+      const result = [];
+      parsed.forEach((entry) => {
+        const name = normalizeCategoryName(entry);
+        const key = categoryKey(name);
+        if (!name || !key || seen[key]) return;
+        seen[key] = true;
+        result.push(name);
+      });
+      return result;
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function saveCategories(categories) {
+    try {
+      window.localStorage.setItem(CATEGORY_STORAGE_KEY, JSON.stringify(categories));
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function availableCategories() {
+    const result = [];
+    const seen = Object.create(null);
+    function include(value) {
+      const name = normalizeCategoryName(value);
+      const key = categoryKey(name);
+      if (!name || !key || seen[key]) return;
+      seen[key] = true;
+      result.push(name);
+    }
+    loadCategories().forEach(include);
+    loadTasks().forEach((task) => include(fieldValue(task, "category")));
+    return result;
   }
 
   function fieldValue(task, field) {
@@ -129,6 +204,217 @@
     if (!elements.formError) return;
     elements.formError.textContent = message || "";
     elements.formError.hidden = !message;
+  }
+
+  function showCategoryError(message) {
+    if (!elements.categoryError) return;
+    elements.categoryError.textContent = message || "";
+    elements.categoryError.hidden = !message;
+  }
+
+  function categoryButton(label, action, name, className) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = className;
+    button.dataset.action = action;
+    button.dataset.category = name;
+    button.textContent = label;
+    button.setAttribute("aria-label", label + " " + name);
+    return button;
+  }
+
+  function renderCategories() {
+    const names = availableCategories();
+
+    if (elements.categoryDatalist) {
+      const options = names.map((name) => {
+        const option = document.createElement("option");
+        option.value = name;
+        return option;
+      });
+      elements.categoryDatalist.replaceChildren(...options);
+    }
+
+    if (elements.categoryRenameFrom) {
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = CATEGORY_TEXT.choose;
+      const options = names.map((name) => {
+        const option = document.createElement("option");
+        option.value = name;
+        option.textContent = name;
+        return option;
+      });
+      elements.categoryRenameFrom.replaceChildren(placeholder, ...options);
+      elements.categoryRenameFrom.value = "";
+    }
+
+    if (elements.categoryList) {
+      const items = names.map((name) => {
+        const item = document.createElement("li");
+        item.className = "category-item";
+        const label = document.createElement("span");
+        label.className = "category-name";
+        label.textContent = name;
+        item.append(label);
+        item.append(categoryButton(CATEGORY_TEXT.renameLabel, "rename-category", name, "category-rename"));
+        item.append(categoryButton(CATEGORY_TEXT.deleteLabel, "delete-category", name, "category-delete"));
+        return item;
+      });
+      elements.categoryList.replaceChildren(...items);
+    }
+    if (elements.categoryEmptyState) {
+      elements.categoryEmptyState.hidden = names.length > 0;
+    }
+  }
+
+  function addCategory(name) {
+    const category = normalizeCategoryName(name);
+    if (!category) {
+      showCategoryError(CATEGORY_ERROR_MESSAGES.invalid);
+      return { ok: false, reason: "invalid", error: CATEGORY_ERROR_MESSAGES.invalid };
+    }
+    const stored = loadCategories();
+    const duplicate = stored.some((item) => categoryKey(item) === categoryKey(category));
+    if (duplicate) {
+      showCategoryError(CATEGORY_ERROR_MESSAGES.duplicate);
+      return { ok: false, reason: "duplicate", error: CATEGORY_ERROR_MESSAGES.duplicate, category };
+    }
+    const next = stored.concat([category]);
+    if (!saveCategories(next)) {
+      showCategoryError(CATEGORY_ERROR_MESSAGES.save);
+      return { ok: false, reason: "save", error: CATEGORY_ERROR_MESSAGES.save, category };
+    }
+    showCategoryError("");
+    renderCategories();
+    return { ok: true, category, categories: next };
+  }
+
+  function handleCategoryAddSubmit(event) {
+    if (event && typeof event.preventDefault === "function") event.preventDefault();
+    const result = addCategory(inputValue(elements.categoryNameInput));
+    if (result.ok && elements.categoryNameInput) elements.categoryNameInput.value = "";
+    return result;
+  }
+
+  function taskUsesCategory(task, name) {
+    return categoryKey(fieldValue(task, "category")) === categoryKey(name);
+  }
+
+  function persistCategoryChange(nextTasks, nextCategories, originalTasks, originalCategories) {
+    const tasksChanged = JSON.stringify(nextTasks) !== JSON.stringify(originalTasks);
+    const categoriesChanged = JSON.stringify(nextCategories) !== JSON.stringify(originalCategories);
+    if (tasksChanged && !saveTasks(nextTasks)) return false;
+    if (categoriesChanged && !saveCategories(nextCategories)) {
+      if (tasksChanged) saveTasks(originalTasks);
+      return false;
+    }
+    return true;
+  }
+
+  function syncCategoryInput(from, to) {
+    if (editingIdentifier === null || !elements.categoryInput) return;
+    const current = normalizeCategoryName(inputValue(elements.categoryInput));
+    if (!current || categoryKey(current) === categoryKey(from)) {
+      elements.categoryInput.value = to;
+    }
+  }
+
+  function renameCategory(oldName, newName) {
+    const to = normalizeCategoryName(newName);
+    if (!to) {
+      showCategoryError(CATEGORY_ERROR_MESSAGES.invalid);
+      return { ok: false, reason: "invalid", error: CATEGORY_ERROR_MESSAGES.invalid };
+    }
+    const from = normalizeCategoryName(oldName);
+    const found = availableCategories().filter((name) => categoryKey(name) === categoryKey(from))[0];
+    if (!found) {
+      showCategoryError(CATEGORY_ERROR_MESSAGES.notFound);
+      return { ok: false, reason: "not-found", error: CATEGORY_ERROR_MESSAGES.notFound };
+    }
+    if (categoryKey(to) === categoryKey(found)) {
+      showCategoryError("");
+      return { ok: true, unchanged: true, category: found, categories: loadCategories() };
+    }
+
+    const stored = loadCategories();
+    const storedIndex = stored.map(categoryKey).indexOf(categoryKey(found));
+    const duplicate = stored.some((name, index) => index !== storedIndex && categoryKey(name) === categoryKey(to));
+    if (duplicate) {
+      showCategoryError(CATEGORY_ERROR_MESSAGES.duplicate);
+      return { ok: false, reason: "duplicate", error: CATEGORY_ERROR_MESSAGES.duplicate, category: found };
+    }
+
+    const nextCategories = stored.slice();
+    if (storedIndex >= 0) nextCategories[storedIndex] = to;
+    else nextCategories.push(to);
+    const tasks = loadTasks();
+    const nextTasks = tasks.map((task) =>
+      taskUsesCategory(task, found) ? Object.assign({}, task, { category: to }) : task
+    );
+    if (!persistCategoryChange(nextTasks, nextCategories, tasks, stored)) {
+      showCategoryError(CATEGORY_ERROR_MESSAGES.save);
+      return { ok: false, reason: "save", error: CATEGORY_ERROR_MESSAGES.save, category: found };
+    }
+
+    syncCategoryInput(found, to);
+    showCategoryError("");
+    renderCategories();
+    renderTasks(nextTasks);
+    return { ok: true, category: found, renamedTo: to, categories: nextCategories, tasks: nextTasks };
+  }
+
+  function deleteCategory(name) {
+    const target = normalizeCategoryName(name);
+    const found = availableCategories().filter((entry) => categoryKey(entry) === categoryKey(target))[0];
+    if (!found) {
+      showCategoryError(CATEGORY_ERROR_MESSAGES.notFound);
+      return { ok: false, reason: "not-found", error: CATEGORY_ERROR_MESSAGES.notFound };
+    }
+
+    const stored = loadCategories();
+    const tasks = loadTasks();
+    const nextCategories = stored.filter((entry) => categoryKey(entry) !== categoryKey(found));
+    const nextTasks = tasks.map((task) =>
+      taskUsesCategory(task, found) ? Object.assign({}, task, { category: "" }) : task
+    );
+    if (!persistCategoryChange(nextTasks, nextCategories, tasks, stored)) {
+      showCategoryError(CATEGORY_ERROR_MESSAGES.save);
+      return { ok: false, reason: "save", error: CATEGORY_ERROR_MESSAGES.save, category: found };
+    }
+
+    syncCategoryInput(found, "");
+    showCategoryError("");
+    renderCategories();
+    renderTasks(nextTasks);
+    return { ok: true, category: found, categories: nextCategories, tasks: nextTasks };
+  }
+
+  function handleCategoryRenameSubmit(event) {
+    if (event && typeof event.preventDefault === "function") event.preventDefault();
+    const result = renameCategory(inputValue(elements.categoryRenameFrom), inputValue(elements.categoryRenameTo));
+    if (result.ok && !result.unchanged) {
+      if (elements.categoryRenameFrom) elements.categoryRenameFrom.value = "";
+      if (elements.categoryRenameTo) elements.categoryRenameTo.value = "";
+    }
+    return result;
+  }
+
+  function handleCategoryListClick(event) {
+    const target = event && event.target;
+    if (!target || typeof target.closest !== "function" || !elements.categoryList) return null;
+    const button = target.closest("button[data-action]");
+    if (!button || !elements.categoryList.contains(button)) return null;
+
+    const name = button.getAttribute("data-category");
+    if (button.getAttribute("data-action") === "delete-category") return deleteCategory(name);
+    if (button.getAttribute("data-action") === "rename-category") {
+      if (elements.categoryRenameFrom) elements.categoryRenameFrom.value = name || "";
+      if (elements.categoryRenameTo) elements.categoryRenameTo.value = name || "";
+      showCategoryError("");
+      return { ok: true, action: "rename-category", category: name };
+    }
+    return null;
   }
 
   function formInputs() {
@@ -405,6 +691,7 @@
     const items = collection.map((task, index) => {
       const item = document.createElement("li");
       item.className = "task-item";
+      item.dataset.category = fieldValue(task, "category");
       if (isCompleted(task)) item.classList.add("is-complete");
 
       const title = document.createElement("p");
@@ -546,6 +833,7 @@
 
   function refresh() {
     renderTasks(loadTasks());
+    renderCategories();
   }
 
   function init() {
@@ -558,6 +846,15 @@
     }
     if (elements.editCancelButton) {
       elements.editCancelButton.addEventListener("click", cancelEdit);
+    }
+    if (elements.categoryAddForm) {
+      elements.categoryAddForm.addEventListener("submit", handleCategoryAddSubmit);
+    }
+    if (elements.categoryRenameForm) {
+      elements.categoryRenameForm.addEventListener("submit", handleCategoryRenameSubmit);
+    }
+    if (elements.categoryList) {
+      elements.categoryList.addEventListener("click", handleCategoryListClick);
     }
     refresh();
     document.documentElement.dataset.appReady = "true";
@@ -573,11 +870,25 @@
 
   window.MahamiApp = {
     STORAGE_KEY,
+    CATEGORY_STORAGE_KEY,
     TASK_FIELDS,
     STATUS_VALUES,
     COMPLETED_STATUS,
     COMPLETED_LABEL,
     isCompleted,
+    normalizeCategoryName,
+    loadCategories,
+    saveCategories,
+    availableCategories,
+    renderCategories,
+    addCategory,
+    renameCategory,
+    deleteCategory,
+    taskUsesCategory,
+    handleCategoryAddSubmit,
+    handleCategoryRenameSubmit,
+    handleCategoryListClick,
+    showCategoryError,
     elements,
     start,
     loadTasks,
