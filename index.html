@@ -32,7 +32,8 @@
         </div>
         <div class="field">
           <label for="task-due-date">تاريخ الاستحقاق</label>
-          <input type="date" id="task-due-date" name="dueDate">
+          <input type="date" id="task-due-date" name="dueDate" aria-describedby="task-due-date-hint">
+          <small id="task-due-date-hint" class="field-hint">اختياري، بصيغة سنة-شهر-يوم مثل 2026-12-01.</small>
         </div>
         <div class="field">
           <label for="task-status">الحالة</label>
@@ -87,6 +88,9 @@
       </template>
       <template id="task-delete-template">
         <button type="button" class="task-delete" data-action="delete">حذف</button>
+      </template>
+      <template id="task-overdue-template">
+        <p class="task-overdue">متأخرة</p>
       </template>
     </section>
   </main>

@@ -32,7 +32,12 @@
     save: "تعذّر حفظ المهمة. يرجى المحاولة مرة أخرى.",
     delete: "تعذّر حذف المهمة. يرجى المحاولة مرة أخرى.",
   };
-  const DUE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+  const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+  const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const OVERDUE_TEXT = {
+    label: "متأخرة",
+    aria: "هذه المهمة متأخرة",
+  };
   const EDIT_TEXT = {
     addHeading: "إضافة مهمة",
     editHeading: "تعديل مهمة",
@@ -77,6 +82,7 @@
     elements.taskCompleteTemplate = document.getElementById("task-complete-template");
     elements.taskEditTemplate = document.getElementById("task-edit-template");
     elements.taskDeleteTemplate = document.getElementById("task-delete-template");
+    elements.taskOverdueTemplate = document.getElementById("task-overdue-template");
     elements.categoryDatalist = document.getElementById("task-categories");
     elements.categoryAddForm = document.getElementById("category-add-form");
     elements.categoryNameInput = document.getElementById("category-name");
@@ -167,6 +173,46 @@
     return fieldValue(task, "status") === COMPLETED_STATUS;
   }
 
+  function isLeapYear(year) {
+    return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  }
+
+  function parseDateOnly(value) {
+    if (value == null) return null;
+    const text = String(value).trim();
+    const match = DATE_ONLY_PATTERN.exec(text);
+    if (!match) return null;
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    if (year < 1 || month < 1 || month > 12) return null;
+    const days = DAYS_IN_MONTH[month - 1] + (month === 2 && isLeapYear(year) ? 1 : 0);
+    if (day < 1 || day > days) return null;
+    return { year, month, day, text };
+  }
+
+  function isValidDateOnly(value) {
+    return parseDateOnly(value) !== null;
+  }
+
+  function dateOnlyString(year, month, day) {
+    return String(year).padStart(4, "0") + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+  }
+
+  function todayDateOnly(date) {
+    const now = date == null ? new Date() : date;
+    return dateOnlyString(now.getFullYear(), now.getMonth() + 1, now.getDate());
+  }
+
+  function isOverdue(task, today) {
+    if (!task || typeof task !== "object" || isCompleted(task)) return false;
+    const due = fieldValue(task, "dueDate");
+    if (!isValidDateOnly(due)) return false;
+    const current = today == null || today === "" ? todayDateOnly() : String(today).trim();
+    if (!isValidDateOnly(current)) return false;
+    return due < current;
+  }
+
   function inputValue(element) {
     if (!element) return "";
     return element.value == null ? "" : String(element.value);
@@ -196,7 +242,7 @@
     const normalized = normalizeInput(input);
     if (!normalized.title) return ERROR_MESSAGES.title;
     if (STATUS_VALUES.indexOf(normalized.status) === -1) return ERROR_MESSAGES.status;
-    if (normalized.dueDate && !DUE_DATE_PATTERN.test(normalized.dueDate)) return ERROR_MESSAGES.dueDate;
+    if (normalized.dueDate && !isValidDateOnly(normalized.dueDate)) return ERROR_MESSAGES.dueDate;
     return null;
   }
 
@@ -437,6 +483,12 @@
     if (elements.editCancelButton) elements.editCancelButton.hidden = !editing;
   }
 
+  function formFieldValue(task, field) {
+    const value = fieldValue(task, field);
+    if (field === "dueDate" && !isValidDateOnly(value)) return "";
+    return value;
+  }
+
   function populateForm(task, identifier) {
     if (!task || typeof task !== "object") return { ok: false, reason: "not-found" };
 
@@ -449,7 +501,7 @@
 
     const inputs = formInputs();
     TASK_FIELDS.forEach((field) => {
-      if (inputs[field]) inputs[field].value = fieldValue(task, field);
+      if (inputs[field]) inputs[field].value = formFieldValue(task, field);
     });
     setFormMode(true);
     showFormError("");
@@ -684,6 +736,22 @@
     return button;
   }
 
+  function buildOverdueLabel() {
+    let label = null;
+    const template = elements.taskOverdueTemplate;
+    if (template && template.content && typeof template.content.cloneNode === "function") {
+      const fragment = template.content.cloneNode(true);
+      label = fragment.firstElementChild;
+    }
+    if (!label) {
+      label = document.createElement("p");
+      label.className = "task-overdue";
+      label.textContent = OVERDUE_TEXT.label;
+    }
+    label.setAttribute("aria-label", OVERDUE_TEXT.aria);
+    return label;
+  }
+
   function renderTasks(tasks) {
     if (!elements.taskList) return;
 
@@ -707,6 +775,11 @@
         if (value) fields.append(createField(field, value));
       });
       if (fields.childElementCount > 0) item.append(fields);
+
+      if (isOverdue(task)) {
+        item.classList.add("is-overdue");
+        item.append(buildOverdueLabel());
+      }
 
       const completeButton = buildCompleteButton(task, index);
       if (completeButton) item.append(completeButton);
@@ -875,7 +948,13 @@
     STATUS_VALUES,
     COMPLETED_STATUS,
     COMPLETED_LABEL,
+    OVERDUE_TEXT,
     isCompleted,
+    parseDateOnly,
+    isValidDateOnly,
+    dateOnlyString,
+    todayDateOnly,
+    isOverdue,
     normalizeCategoryName,
     loadCategories,
     saveCategories,

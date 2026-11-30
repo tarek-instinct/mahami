@@ -103,6 +103,11 @@ body {
   font-weight: 600;
 }
 
+.field-hint {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
 input,
 textarea,
 select,
@@ -355,6 +360,23 @@ select:focus-visible {
 .task-item.is-complete .task-title {
   color: var(--color-muted);
   text-decoration: line-through;
+}
+
+.task-item.is-overdue {
+  border-color: #b3261e;
+  background-color: #fff4f2;
+}
+
+.task-item.is-overdue .task-due-date {
+  color: #8c1d18;
+  font-weight: 600;
+}
+
+.task-overdue {
+  margin: 0;
+  color: #8c1d18;
+  font-weight: 600;
+  text-align: start;
 }
 
 @media (max-width: 40rem) {
