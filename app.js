@@ -354,6 +354,19 @@
     return !!(element && active && (active === element || element.contains(active)));
   }
 
+  function visiblePositionBeforeDelete(tasks, index, sourceItem) {
+    if (elements.taskList && sourceItem && sourceItem.parentNode === elements.taskList) {
+      const items = Array.from(elements.taskList.querySelectorAll(".task-item"));
+      const position = items.indexOf(sourceItem);
+      if (position >= 0) return position;
+    }
+    const entries = visibleTaskEntries(tasks, activeFiltersFromControls());
+    for (let position = 0; position < entries.length; position += 1) {
+      if (entries[position].index === index) return position;
+    }
+    return index;
+  }
+
   function focusAfterDelete(deletedIndex, remainingCount) {
     if (remainingCount > 0 && elements.taskList) {
       const actions = Array.from(elements.taskList.querySelectorAll(".task-item button.task-edit"));
@@ -1298,6 +1311,7 @@
     if (index < 0) return { ok: false, reason: "not-found" };
 
     const removed = tasks[index];
+    const focusPosition = visiblePositionBeforeDelete(tasks, index, sourceItem);
     const next = tasks.slice();
     next.splice(index, 1);
     if (!writeCollection(STORAGE_KEY, next, current.raw)) {
@@ -1314,7 +1328,7 @@
     showFormError("");
     refresh();
     announceMutation(ANNOUNCEMENTS.deleted);
-    if (restoreFocus) focusAfterDelete(index, next.length);
+    if (restoreFocus) focusAfterDelete(focusPosition, next.length);
     return { ok: true, task: removed, tasks: next };
   }
 
