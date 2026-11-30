@@ -78,7 +78,13 @@
 
     <section id="task-list-section" aria-labelledby="task-list-heading">
       <h2 id="task-list-heading">قائمة المهام</h2>
+      <div class="field task-search">
+        <label for="task-search">بحث في المهام</label>
+        <input type="search" id="task-search" name="search" autocomplete="off" aria-describedby="task-search-hint">
+        <small id="task-search-hint" class="field-hint">يبحث في العنوان والملاحظات فقط.</small>
+      </div>
       <p id="task-list-empty" class="empty-state" role="status">لا توجد مهام بعد. أضف مهمة جديدة من النموذج أعلاه.</p>
+      <p id="task-search-empty" class="empty-state" role="status" hidden>لا توجد مهام مطابقة لبحثك.</p>
       <ul id="task-list" class="task-list" aria-live="polite"></ul>
       <template id="task-complete-template">
         <button type="button" class="task-complete" data-action="complete">تحديد كمكتملة</button>

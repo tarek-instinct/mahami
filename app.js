@@ -70,6 +70,8 @@
     elements.taskForm = document.getElementById("task-form");
     elements.taskList = document.getElementById("task-list");
     elements.emptyState = document.getElementById("task-list-empty");
+    elements.searchInput = document.getElementById("task-search");
+    elements.searchEmptyState = document.getElementById("task-search-empty");
     elements.formError = document.getElementById("task-form-error");
     elements.titleInput = document.getElementById("task-title");
     elements.notesInput = document.getElementById("task-notes");
@@ -163,6 +165,30 @@
     if (!task || typeof task !== "object") return "";
     const value = task[field];
     return value == null ? "" : String(value);
+  }
+
+  function normalizeSearchText(value) {
+    return String(value == null ? "" : value).trim().toLowerCase();
+  }
+
+  function taskMatchesSearch(task, query) {
+    const needle = normalizeSearchText(query);
+    if (!needle) return true;
+    return [fieldValue(task, "title"), fieldValue(task, "notes")].some(
+      (value) => normalizeSearchText(value).indexOf(needle) !== -1
+    );
+  }
+
+  function filterTasks(tasks, query) {
+    return (Array.isArray(tasks) ? tasks : []).filter((task) => taskMatchesSearch(task, query));
+  }
+
+  function visibleTaskEntries(tasks, query) {
+    const entries = [];
+    (Array.isArray(tasks) ? tasks : []).forEach((task, index) => {
+      if (taskMatchesSearch(task, query)) entries.push({ task, index });
+    });
+    return entries;
   }
 
   function statusLabel(value) {
@@ -406,7 +432,7 @@
     syncCategoryInput(found, to);
     showCategoryError("");
     renderCategories();
-    renderTasks(nextTasks);
+    refresh();
     return { ok: true, category: found, renamedTo: to, categories: nextCategories, tasks: nextTasks };
   }
 
@@ -432,7 +458,7 @@
     syncCategoryInput(found, "");
     showCategoryError("");
     renderCategories();
-    renderTasks(nextTasks);
+    refresh();
     return { ok: true, category: found, categories: nextCategories, tasks: nextTasks };
   }
 
@@ -752,11 +778,16 @@
     return label;
   }
 
-  function renderTasks(tasks) {
+  function renderTasks(tasks, indices, total) {
     if (!elements.taskList) return;
 
     const collection = Array.isArray(tasks) ? tasks : [];
+    const totalTasks = typeof total === "number" ? total : collection.length;
+    const originalIndices = Array.isArray(indices) && indices.length === collection.length
+      ? indices
+      : collection.map((task, index) => index);
     const items = collection.map((task, index) => {
+      const originalIndex = typeof originalIndices[index] === "number" ? originalIndices[index] : index;
       const item = document.createElement("li");
       item.className = "task-item";
       item.dataset.category = fieldValue(task, "category");
@@ -781,22 +812,25 @@
         item.append(buildOverdueLabel());
       }
 
-      const completeButton = buildCompleteButton(task, index);
+      const completeButton = buildCompleteButton(task, originalIndex);
       if (completeButton) item.append(completeButton);
 
-      const editButton = buildEditButton(task, index);
+      const editButton = buildEditButton(task, originalIndex);
       if (editButton) item.append(editButton);
 
-      const deleteButton = buildDeleteButton(task, index);
+      const deleteButton = buildDeleteButton(task, originalIndex);
       if (deleteButton) item.append(deleteButton);
 
       return item;
     });
 
     elements.taskList.replaceChildren(...items);
-    if (elements.emptyState) {
-      elements.emptyState.hidden = items.length > 0;
-    }
+    updateTaskEmptyStates(totalTasks, items.length);
+  }
+
+  function updateTaskEmptyStates(total, shown) {
+    if (elements.emptyState) elements.emptyState.hidden = total > 0;
+    if (elements.searchEmptyState) elements.searchEmptyState.hidden = !(total > 0 && shown === 0);
   }
 
   function findTaskIndex(tasks, identifier) {
@@ -905,8 +939,19 @@
   }
 
   function refresh() {
-    renderTasks(loadTasks());
+    const tasks = loadTasks();
+    const entries = visibleTaskEntries(tasks, inputValue(elements.searchInput));
+    renderTasks(
+      entries.map((entry) => entry.task),
+      entries.map((entry) => entry.index),
+      tasks.length
+    );
     renderCategories();
+  }
+
+  function handleSearchInput() {
+    refresh();
+    return inputValue(elements.searchInput);
   }
 
   function init() {
@@ -916,6 +961,9 @@
     }
     if (elements.taskList) {
       elements.taskList.addEventListener("click", handleTaskListClick);
+    }
+    if (elements.searchInput) {
+      elements.searchInput.addEventListener("input", handleSearchInput);
     }
     if (elements.editCancelButton) {
       elements.editCancelButton.addEventListener("click", cancelEdit);
@@ -971,7 +1019,12 @@
     elements,
     start,
     loadTasks,
+    normalizeSearchText,
+    taskMatchesSearch,
+    filterTasks,
+    visibleTaskEntries,
     renderTasks,
+    handleSearchInput,
     refresh,
     readForm,
     normalizeInput,

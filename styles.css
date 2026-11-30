@@ -93,6 +93,10 @@ body {
   gap: 0.75rem;
 }
 
+.task-search {
+  margin-block-end: 1rem;
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -118,6 +122,7 @@ button {
 
 input[type="text"],
 input[type="date"],
+input[type="search"],
 textarea,
 select {
   width: 100%;
