@@ -47,6 +47,7 @@
   let lastIdTime = 0;
   let idSequence = 0;
   let editingIdentifier = null;
+  let editingTarget = null;
 
   function cacheElements() {
     elements.taskForm = document.getElementById("task-form");
@@ -158,6 +159,8 @@
     else if (identifier != null && identifier !== "") editingIdentifier = identifier;
     else return { ok: false, reason: "not-found" };
 
+    editingTarget = snapshotTask(task);
+
     const inputs = formInputs();
     TASK_FIELDS.forEach((field) => {
       if (inputs[field]) inputs[field].value = fieldValue(task, field);
@@ -257,6 +260,7 @@
 
   function resetEditMode() {
     editingIdentifier = null;
+    editingTarget = null;
     setFormMode(false);
   }
 
@@ -271,7 +275,11 @@
     if (target == null || target === "") return { ok: false, reason: "not-found" };
 
     const tasks = loadTasks();
-    const index = findTaskIndex(tasks, target);
+    let index = -1;
+    if (editingTarget && (target == null || target === editingIdentifier)) {
+      index = findSnapshotIndex(tasks, editingTarget);
+    }
+    if (index < 0) index = findTaskIndex(tasks, target);
     if (index < 0) return { ok: false, reason: "not-found" };
 
     const input = normalizeInput(readForm());
@@ -443,6 +451,37 @@
     return -1;
   }
 
+  function snapshotTask(task) {
+    const snapshot = Object.create(null);
+    Object.keys(task).forEach((key) => {
+      snapshot[key] = fieldValue(task, key);
+    });
+    return snapshot;
+  }
+
+  function matchesSnapshot(task, snapshot) {
+    if (!task || typeof task !== "object" || !snapshot) return false;
+    const keys = Object.keys(snapshot);
+    if (Object.keys(task).length !== keys.length) return false;
+    return keys.every((key) =>
+      Object.prototype.hasOwnProperty.call(task, key) && fieldValue(task, key) === snapshot[key]
+    );
+  }
+
+  function findSnapshotIndex(tasks, snapshot) {
+    for (let index = 0; index < tasks.length; index += 1) {
+      if (matchesSnapshot(tasks[index], snapshot)) return index;
+    }
+    return -1;
+  }
+
+  function isEditedTask(task) {
+    if (editingIdentifier === null) return false;
+    const id = fieldValue(task, "id");
+    if (id && id === editingIdentifier) return true;
+    return matchesSnapshot(task, editingTarget);
+  }
+
   function completeTask(identifier) {
     const tasks = loadTasks();
     const index = findTaskIndex(tasks, identifier);
@@ -475,6 +514,12 @@
     if (!saveTasks(next)) {
       showFormError(ERROR_MESSAGES.delete);
       return { ok: false, reason: "save", task: removed, error: ERROR_MESSAGES.delete };
+    }
+
+    if (isEditedTask(removed)) {
+      resetEditMode();
+    } else if (typeof editingIdentifier === "number" && index < editingIdentifier) {
+      editingIdentifier -= 1;
     }
 
     showFormError("");
